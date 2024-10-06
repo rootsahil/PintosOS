@@ -5,11 +5,13 @@
 #include <stdint.h>
 #include <list.h>
 #include <threads/thread.h>
+#include <threads/synch.h>
 
 struct sleeping_thread
   {
     struct thread *thread;
     int64_t end;
+    struct semaphore timer_sema;
     struct list_elem elem;
   };
 

@@ -39,7 +39,6 @@ static void real_time_delay (int64_t num, int32_t denom);
 
 static void 
 init_sleeping_thread (struct sleeping_thread *st, int64_t end, struct thread* thread){
-    enum intr_level old_level;
     ASSERT (st != NULL);
     memset (st, 0, sizeof *st);
     st->end = end;
@@ -127,17 +126,17 @@ timer_sleep (int64_t ticks)
   ASSERT (intr_get_level () == INTR_ON);
   struct sleeping_thread st;
   init_sleeping_thread(&st,start + ticks,thread_current());
-  // printf("Putting thread:%s to sleep for %i ticks\n", st.thread->name, ticks);
 
-  // TODO: this also needs mutual exclusion
-  // 
+  // Needs mutual exclusion to ensure the lists are inserted in correct order
+  // The order may be altered at any time by other threads trying to insert
   sema_down(&sema_sleeping_list);
   list_insert_ordered(&sleeping_list, &st.elem, less_sleeping, NULL);
   sema_up(&sema_sleeping_list);
-  // TODO: Replace this with semaphores
-  old_level = intr_disable();
-  thread_block();
-  intr_set_level (old_level);
+
+  // Initialise sema to 0, and wait the thread's wake up time
+  // sema_up will only be called by timer_interrupt
+  sema_init(&st.timer_sema, 0);  
+  sema_down(&st.timer_sema);
 
 }
 
@@ -223,16 +222,12 @@ timer_interrupt (struct intr_frame *args UNUSED)
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct sleeping_thread *st = list_entry (e, struct sleeping_thread, elem);
-    // printf("ThreadId:%s, end=%i\n", st->thread->name, st->end);
     if (st->end <= timer_ticks()){
-      // printf("Unblocking thread...\n");
-      thread_unblock(st->thread);
+      sema_up(&st->timer_sema); // Unblocks the thread
       list_pop_front(&sleeping_list);
-      // printf("List size: %i", list_size(&sleeping_list));
     } else{
       break;
     }
-    // printf("Moving to next thread\n");
   }
   thread_tick ();
 
