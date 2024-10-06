@@ -3,6 +3,15 @@
 
 #include <round.h>
 #include <stdint.h>
+#include <list.h>
+#include <threads/thread.h>
+
+struct sleeping_thread
+  {
+    struct thread *thread;
+    int64_t end;
+    struct list_elem elem;
+  };
 
 /* Number of timer interrupts per second. */
 #define TIMER_FREQ 100
@@ -25,5 +34,7 @@ void timer_udelay (int64_t microseconds);
 void timer_ndelay (int64_t nanoseconds);
 
 void timer_print_stats (void);
+
+static void init_sleeping_thread (struct sleeping_thread *st, int64_t end, struct thread* thread);
 
 #endif /* devices/timer.h */
