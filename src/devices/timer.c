@@ -60,7 +60,7 @@ timer_init (void)
   pit_configure_channel (0, 2, TIMER_FREQ);
   intr_register_ext (0x20, timer_interrupt, "8254 Timer");
   list_init(&sleeping_list);
-  sema_init(&sema_sleeping_list, 1);
+  sema_init(&sema_sleeping_list, 1); 
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -213,7 +213,8 @@ timer_interrupt (struct intr_frame *args UNUSED)
   enum intr_level old_level;
 
   struct list_elem *e;
-
+  
+  sema_down(&sema_sleeping_list);
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct thread *t = list_entry (e, struct thread, sleep_elem);
@@ -224,6 +225,7 @@ timer_interrupt (struct intr_frame *args UNUSED)
       break;
     }
   }
+  sema_up(&sema_sleeping_list);
   thread_tick ();
 
 }
