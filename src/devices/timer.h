@@ -37,6 +37,4 @@ void timer_ndelay (int64_t nanoseconds);
 
 void timer_print_stats (void);
 
-static void init_sleeping_thread (struct sleeping_thread *st, int64_t end, struct thread* thread);
-
 #endif /* devices/timer.h */

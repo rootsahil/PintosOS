@@ -21,7 +21,8 @@
 /* List of threads that are sleeping. The threads are added to this list by 
   timer_sleep() */
 static struct list sleeping_list; 
-struct semaphore sema_sleeping_list; 
+/* Semaphore to gain exclusive access to the sleeping list*/
+static struct semaphore sema_sleeping_list;
 
 /* Number of timer ticks since OS booted. */
 static int64_t ticks;
@@ -38,21 +39,17 @@ static void real_time_delay (int64_t num, int32_t denom);
 
 
 static void 
-init_sleeping_thread (struct sleeping_thread *st, int64_t end, struct thread* thread){
-    ASSERT (st != NULL);
-    memset (st, 0, sizeof *st);
-    st->end = end;
-    st->thread = thread;
+init_sleeping_thread (struct thread* t, int64_t wake_up_time){
+    ASSERT (t != NULL);
+    t->wake_up_time = wake_up_time;
 }
-bool less_sleeping(const struct list_elem *a,
+static bool 
+less_sleeping(const struct list_elem *a,
                    const struct list_elem *b,
                    void *aux){
-  struct sleeping_thread *st_a = list_entry(a, struct sleeping_thread, elem);
-  struct sleeping_thread *st_b = list_entry(b, struct sleeping_thread, elem);
-  // printf("Inserting: Thread%s, %i ", st_a->thread->name, st_a->end);
-  // printf("Thread%s, %i\n", st_b->thread->name, st_b->end);
-
-  return st_a->end < st_b->end;
+  struct thread *t_a = list_entry(a, struct thread, sleep_elem);
+  struct thread *t_b = list_entry(b, struct thread, sleep_elem);
+  return t_a->wake_up_time < t_b->wake_up_time;
 }
 
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
@@ -121,22 +118,20 @@ timer_sleep (int64_t ticks)
     thread_yield ();
   
   int64_t start = timer_ticks ();
-  enum intr_level old_level;
 
+  struct thread *t = thread_current();
   ASSERT (intr_get_level () == INTR_ON);
-  struct sleeping_thread st;
-  init_sleeping_thread(&st,start + ticks,thread_current());
+  init_sleeping_thread(t, start + ticks);
 
   // Needs mutual exclusion to ensure the lists are inserted in correct order
   // The order may be altered at any time by other threads trying to insert
   sema_down(&sema_sleeping_list);
-  list_insert_ordered(&sleeping_list, &st.elem, less_sleeping, NULL);
+  list_insert_ordered(&sleeping_list, &t->sleep_elem, less_sleeping, NULL);
   sema_up(&sema_sleeping_list);
 
   // Initialise sema to 0, and wait the thread's wake up time
   // sema_up will only be called by timer_interrupt
-  sema_init(&st.timer_sema, 0);  
-  sema_down(&st.timer_sema);
+  sema_down(&t->timer_sema);
 
 }
 
@@ -221,9 +216,9 @@ timer_interrupt (struct intr_frame *args UNUSED)
 
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
-    struct sleeping_thread *st = list_entry (e, struct sleeping_thread, elem);
-    if (st->end <= timer_ticks()){
-      sema_up(&st->timer_sema); // Unblocks the thread
+    struct thread *t = list_entry (e, struct thread, sleep_elem);
+    if (t->wake_up_time <= timer_ticks()){
+      sema_up(&t->timer_sema); // Unblocks the thread
       list_pop_front(&sleeping_list);
     } else{
       break;
