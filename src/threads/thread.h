@@ -89,7 +89,7 @@ struct thread
     char name[16];                      /* Name (for debugging purposes). */
     uint8_t *stack;                     /* Saved stack pointer. */
     int priority;                       /* Priority. */
-    int effective_priority;              
+    int highest_donated_priority = -1;         //default is -1, means no donations  
     struct semaphore timer_sema;        /* Semaphore used to sleep the thread */
     int64_t wake_up_time;               /* Time at which the thread should wake up*/
     struct list_elem allelem;           /* List element for all threads list. */
