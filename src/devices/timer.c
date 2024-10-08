@@ -7,6 +7,7 @@
 #include "threads/interrupt.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
+
   
 /* See [8254] for hardware details of the 8254 timer chip. */
 
@@ -16,6 +17,12 @@
 #if TIMER_FREQ > 1000
 #error TIMER_FREQ <= 1000 recommended
 #endif
+
+/* List of threads that are sleeping. The threads are added to this list by 
+  timer_sleep() */
+static struct list sleeping_list; 
+/* Semaphore to gain exclusive access to the sleeping list*/
+static struct semaphore sema_sleeping_list;
 
 /* Number of timer ticks since OS booted. */
 static int64_t ticks;
@@ -30,6 +37,21 @@ static void busy_wait (int64_t loops);
 static void real_time_sleep (int64_t num, int32_t denom);
 static void real_time_delay (int64_t num, int32_t denom);
 
+
+static void 
+init_sleeping_thread (struct thread* t, int64_t wake_up_time){
+    ASSERT (t != NULL);
+    t->wake_up_time = wake_up_time;
+}
+static bool 
+less_sleeping(const struct list_elem *a,
+                   const struct list_elem *b,
+                   void *aux){
+  struct thread *t_a = list_entry(a, struct thread, sleep_elem);
+  struct thread *t_b = list_entry(b, struct thread, sleep_elem);
+  return t_a->wake_up_time < t_b->wake_up_time;
+}
+
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
 void
@@ -37,6 +59,8 @@ timer_init (void)
 {
   pit_configure_channel (0, 2, TIMER_FREQ);
   intr_register_ext (0x20, timer_interrupt, "8254 Timer");
+  list_init(&sleeping_list);
+  sema_init(&sema_sleeping_list, 1); 
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -76,6 +100,7 @@ timer_ticks (void)
   return t;
 }
 
+
 /* Returns the number of timer ticks elapsed since THEN, which
    should be a value once returned by timer_ticks(). */
 int64_t
@@ -89,11 +114,25 @@ timer_elapsed (int64_t then)
 void
 timer_sleep (int64_t ticks) 
 {
+  if (ticks <= 0)
+    thread_yield ();
+  
   int64_t start = timer_ticks ();
 
+  struct thread *t = thread_current();
   ASSERT (intr_get_level () == INTR_ON);
-  while (timer_elapsed (start) < ticks) 
-    thread_yield ();
+  init_sleeping_thread(t, start + ticks);
+
+  // Needs mutual exclusion to ensure the lists are inserted in correct order
+  // The order may be altered at any time by other threads trying to insert
+  sema_down(&sema_sleeping_list);
+  list_insert_ordered(&sleeping_list, &t->sleep_elem, less_sleeping, NULL);
+  sema_up(&sema_sleeping_list);
+
+  // Initialise sema to 0, and wait the thread's wake up time
+  // sema_up will only be called by timer_interrupt
+  sema_down(&t->timer_sema);
+
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -171,7 +210,24 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
+  enum intr_level old_level;
+
+  struct list_elem *e;
+  
+  sema_down(&sema_sleeping_list);
+  while (!list_empty(&sleeping_list)){
+    e = list_front(&sleeping_list);
+    struct thread *t = list_entry (e, struct thread, sleep_elem);
+    if (t->wake_up_time <= timer_ticks()){
+      sema_up(&t->timer_sema); // Unblocks the thread
+      list_pop_front(&sleeping_list);
+    } else{
+      break;
+    }
+  }
+  sema_up(&sema_sleeping_list);
   thread_tick ();
+
 }
 
 /* Returns true if LOOPS iterations waits for more than one timer
@@ -244,3 +300,4 @@ real_time_delay (int64_t num, int32_t denom)
   ASSERT (denom % 1000 == 0);
   busy_wait (loops_per_tick * num / 1000 * TIMER_FREQ / (denom / 1000)); 
 }
+

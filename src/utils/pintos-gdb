@@ -4,7 +4,7 @@
 
 # Relative path to GDB macros file within PintOS repo.  
 # Customize for your machine if required.
-GDBMACROS=../../misc/gdb-macros
+GDBMACROS=/homes/djn23/pintos_task0_djn23/src/misc/gdb-macros
 
 # Choose correct GDB for the current environment:
 GDB=gdb 
