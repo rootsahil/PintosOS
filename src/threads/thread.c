@@ -11,6 +11,7 @@
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
+#include <list.h>
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -70,6 +71,7 @@ static void *alloc_frame (struct thread *, size_t size);
 static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
+static bool cmp_priority(const struct list_elem a, const struct list_elem b, const void *aux);
 
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
@@ -257,7 +259,7 @@ thread_unblock (struct thread *t)
 
   old_level = intr_disable ();
   ASSERT (t->status == THREAD_BLOCKED);
-  list_push_back (&ready_list, &t->elem);
+  add_to_ready_list(t);
   t->status = THREAD_READY;
   intr_set_level (old_level);
 }
@@ -328,7 +330,7 @@ thread_yield (void)
 
   old_level = intr_disable ();
   if (cur != idle_thread) 
-    list_push_back (&ready_list, &cur->elem);
+    add_to_ready_list(cur);
   cur->status = THREAD_READY;
   schedule ();
   intr_set_level (old_level);
@@ -364,6 +366,12 @@ thread_get_priority (void)
 {
   return max(thread_current()->priority, thread_current()->highest_donated_priority);
 }
+int
+get_priority (struct thread *t) 
+{
+  return max(t->priority, t->highest_donated_priority);
+}
+
 
 /* Sets the current thread's nice value to NICE. */
 void
@@ -602,3 +610,18 @@ allocate_tid (void)
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
+
+static bool cmp_priority(const struct list_elem *a, const struct list_elem *b, const void *aux){
+  struct thread *t_a = list_entry(a, struct thread, elem);
+  struct thread *t_b = list_entry(b, struct thread, elem);
+  return get_priority(t_a) > get_priority(t_b);
+}
+
+static void add_to_ready_list(struct thread *t){
+  list_insert_ordered(&ready_list, &t->elem, cmp_priority, 0);
+  struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
+  if (t_front != thread_current()){
+    thread_yield();
+  }
+  
+}
