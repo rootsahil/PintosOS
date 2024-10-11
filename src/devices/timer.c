@@ -46,7 +46,7 @@ init_sleeping_thread (struct thread* t, int64_t wake_up_time){
 static bool 
 less_sleeping(const struct list_elem *a,
                    const struct list_elem *b,
-                   void *aux){
+                   void *aux UNUSED){
   struct thread *t_a = list_entry(a, struct thread, sleep_elem);
   struct thread *t_b = list_entry(b, struct thread, sleep_elem);
   return t_a->wake_up_time < t_b->wake_up_time;
@@ -210,11 +210,8 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
-  enum intr_level old_level;
-
   struct list_elem *e;
   
-  sema_down(&sema_sleeping_list);
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct thread *t = list_entry (e, struct thread, sleep_elem);
@@ -225,7 +222,6 @@ timer_interrupt (struct intr_frame *args UNUSED)
       break;
     }
   }
-  sema_up(&sema_sleeping_list);
   thread_tick ();
 
 }

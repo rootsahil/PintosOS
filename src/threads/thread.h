@@ -89,10 +89,12 @@ struct thread
     char name[16];                      /* Name (for debugging purposes). */
     uint8_t *stack;                     /* Saved stack pointer. */
     int priority;                       /* Priority. */
-    int highest_donated_priority = -1;         //default is -1, means no donations  
+    int highest_donated_priority;         //default is -1, means no donations  
     struct semaphore timer_sema;        /* Semaphore used to sleep the thread */
     int64_t wake_up_time;               /* Time at which the thread should wake up*/
     struct list_elem allelem;           /* List element for all threads list. */
+    
+    struct list *locks_acquired;         // list of locks that the thread has acquired. 
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
@@ -139,6 +141,8 @@ void thread_foreach (thread_action_func *, void *);
 int thread_get_priority (void);
 int get_priority (struct thread* t);
 void thread_set_priority (int);
+bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux);
+
 
 int thread_get_nice (void);
 void thread_set_nice (int);
