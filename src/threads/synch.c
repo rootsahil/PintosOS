@@ -68,7 +68,7 @@ sema_down (struct semaphore *sema)
   old_level = intr_disable ();
   while (sema->value == 0) 
     {
-      list_push_back (&sema->waiters, &thread_current ()->elem);
+      list_insert_ordered(&sema->waiters, &thread_current ()->elem, cmp_priority, 0);
       thread_block ();
     }
   sema->value--;
@@ -198,6 +198,7 @@ lock_acquire (struct lock *lock)
 
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
+  list_push_front(lock->holder->locks_acquired, &lock->elem);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -230,7 +231,12 @@ lock_release (struct lock *lock)
 {
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
+  ASSERT (!list_empty(&t->locks_acquired));
+  ASSERT (lock == *list_entry(list_front(&t->locks_aquiried), struct lock, elem));
+  /* ensures that the current lock is the first in the locks_acquired list so that locks are released in the order
+     that they were obtained.*/
 
+  list_remove(&lock->elem);
   lock->holder = NULL;
   sema_up (&lock->semaphore);
 }

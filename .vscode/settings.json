@@ -1,6 +1,8 @@
 {
     "files.associations": {
         "list.h": "c",
-        "stdio.h": "c"
+        "stdio.h": "c",
+        "mutex": "c",
+        "shared_mutex": "c"
     }
 }
