@@ -231,8 +231,8 @@ lock_release (struct lock *lock)
 {
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
-  ASSERT (!list_empty(&t->locks_acquired));
-  ASSERT (lock == *list_entry(list_front(&t->locks_aquiried), struct lock, elem));
+  ASSERT (!list_empty(&thread_current()->locks_acquired));
+  ASSERT (lock == list_entry(list_front(&thread_current()->locks_acquired), struct lock, elem));
   /* ensures that the current lock is the first in the locks_acquired list so that locks are released in the order
      that they were obtained.*/
 
