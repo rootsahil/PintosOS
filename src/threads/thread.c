@@ -429,13 +429,27 @@ thread_set_nice (int nice)
 
 void thread_update_priority(struct thread *t) {
 
-  enum intr_level old_level = intr_disable();
+  enum intr_level old_level = intr_disable(); // added disable
   if (t != idle_thread) {
 
-    int new_priority = PRI_MAX - (fp_div_int((t->recent_cpu), 4))
+    int new_priority = PRI_MAX - (fp_div_int((t->recent_cpu), 4)) - (2 * t -> nice);
 
+	if (new_priority > PRI_MAX) {
+		new_priority = PRI_MAX;
+	}
+	if (new_priority < PRI_MIN) {
+		new_priority = PRI_MIN;
+	}
 
-  }
+	t -> priority = new_priority;
+
+	if (t == current_thread() && !list_empty(&ready_list)) {
+		struct thread *highgest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
+		if (t -> priority < highest_ready_thread -> priority) {
+			thread_yield()
+		}
+	}
+
 
 }
 
