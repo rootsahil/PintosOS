@@ -13,6 +13,7 @@
 #include "threads/vaddr.h"
 #include <list.h>
 #include <utils.h>
+#include "fixed-point.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -403,17 +404,48 @@ get_priority (struct thread *t)
 
 /* Sets the current thread's nice value to NICE. */
 void
-thread_set_nice (int nice UNUSED) 
+thread_set_nice (int nice)
 {
   /* Not yet implemented. */
+
+  enum intr_level old_level = intr_disable();
+
+  struct thread *current_thread = thread_current();
+  current_thread -> nice = nice;
+
+  thread_update_priority(current_thread);
+
+  if (!list_empty(&ready_list)) {
+    if (current_thread -> priority < list_entry(list_front(&ready_list), struct thread, elem) -> priority) {
+      thread_yield();
+    }
+  }
+
+  intr_set_level(old_level);
+
 }
+
+//updating thread priority
+
+void thread_update_priority(struct thread *t) {
+
+  enum intr_level old_level = intr_disable();
+  if (t != idle_thread) {
+
+    int new_priority = PRI_MAX - (fp_div_int((t->recent_cpu), 4))
+
+
+  }
+
+}
+
 
 /* Returns the current thread's nice value. */
 int
 thread_get_nice (void) 
 {
   /* Not yet implemented. */
-  return 0;
+  return thread_current() -> nice;
 }
 
 /* Returns 100 times the system load average. */
@@ -428,8 +460,9 @@ thread_get_load_avg (void)
 int
 thread_get_recent_cpu (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+ enum intr_level old_level = intr_disable();
+
+ int recent_cpu_scaled = fp_to_int_nearest(
 }
 
 /* Idle thread.  Executes when no other thread is ready to run.
@@ -667,3 +700,4 @@ static void add_to_ready_list(struct thread *t){
   } 
   
 }
+
