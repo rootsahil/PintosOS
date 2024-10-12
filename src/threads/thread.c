@@ -314,7 +314,7 @@ thread_exit (void)
   intr_disable ();
   struct thread *t = thread_current();
   while (!list_empty(t->locks_acquired)) {
-    struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);
+    struct lock *lock_to_release = list_entry(list_front(t->locks_acquired), struct lock, elem);
     lock_release(lock_to_release);
   }
   
@@ -380,13 +380,13 @@ thread_set_priority (int new_priority)
   }
 }
 
-void 
-donate_priority (struct thread *donor, struct thread *donee) 
-{
-  if (donor->highest_donated_priority> donee->highest_donated_priority) {
-    donee->highest_donated_priority = donor->highest_donated_priority;
-  } 
-}
+// void 
+// donate_priority (struct thread *donor, struct thread *donee) 
+// {
+//   if (get_priority(donor) > donee->highest_donated_priority) {
+//     donee->highest_donated_priority = get_priority(donor);
+//   } 
+// }
 
 /* Returns the current thread's priority. */
 int
@@ -647,7 +647,7 @@ allocate_tid (void)
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
 
 /* Compares 2 threads based on descending order of priority. */
-bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux){
+bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux UNUSED){
   struct thread *t_a = list_entry(a, struct thread, elem);
   struct thread *t_b = list_entry(b, struct thread, elem);
   return get_priority(t_a) > get_priority(t_b);

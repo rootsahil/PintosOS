@@ -196,6 +196,12 @@ lock_acquire (struct lock *lock)
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
 
+  // if the lock has a holder, then we want to call donate. 
+  if (lock->holder != NULL) {
+    // donate 
+    lock->holder->highest_donated_priority = MAX(get_priority(thread_current()), lock->holder->highest_donated_priority);
+  }
+
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
   list_push_front(lock->holder->locks_acquired, &lock->elem);
@@ -231,10 +237,12 @@ lock_release (struct lock *lock)
 {
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
-  ASSERT (!list_empty(&thread_current()->locks_acquired));
-  ASSERT (lock == list_entry(list_front(&thread_current()->locks_acquired), struct lock, elem));
+  ASSERT (!list_empty(thread_current()->locks_acquired));
+  ASSERT (lock == list_entry(list_front(thread_current()->locks_acquired), struct lock, elem));
   /* ensures that the current lock is the first in the locks_acquired list so that locks are released in the order
      that they were obtained.*/
+
+  lock->holder->highest_donated_priority = -1;
 
   list_remove(&lock->elem);
   lock->holder = NULL;
