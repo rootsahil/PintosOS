@@ -74,6 +74,10 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 static void add_to_ready_list(struct thread *t);
+
+//the global variable for the load average for BSD Scheduler
+fixed_point_t load_avg;
+
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
    general and it is possible in this case only because loader.S
@@ -102,6 +106,9 @@ thread_init (void)
   init_thread (initial_thread, "main", PRI_DEFAULT);
   initial_thread->status = THREAD_RUNNING;
   initial_thread->tid = allocate_tid ();
+
+	//Initilaiszing to 0 using fixed-point representaion
+	load_avg = int_to_fp(0);
 }
 
 /* Starts preemptive thread scheduling by enabling interrupts.
@@ -466,18 +473,30 @@ thread_get_nice (void)
 int
 thread_get_load_avg (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+
+	int size_of_ready_list = list_size(&ready_list);
+
+	if (thread_current() != idle_thread) {
+	    ready_threads++;
+	}
+
+	int first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
+	int second_part = fp_div_int(int_to_fp(size_of_ready_list), 60);
+
+
+	load_avg = fp_add(first_part, second_part);
+
+	return fp_to_intr_nearest(fp_mul_int(load_avg, 100));
 }
 
 /* Returns 100 times the current thread's recent_cpu value. */
 int
-thread_get_recent_cpu (void) 
+thread_get_recent_cpu (void)
 {
- enum intr_level old_level = intr_disable();
-
- int recent_cpu_scaled = fp_to_int_nearest(
+	return 0;
 }
+
+
 
 /* Idle thread.  Executes when no other thread is ready to run.
 
