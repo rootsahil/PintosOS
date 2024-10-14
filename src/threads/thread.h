@@ -103,7 +103,7 @@ struct thread
    /* BSD Scheduler */
 
    int nice;
-   int recent_cpu;
+   int recent_cpu; 
 
 
 
@@ -156,5 +156,6 @@ int thread_get_nice (void);
 void thread_set_nice (int);
 int thread_get_recent_cpu (void);
 int thread_get_load_avg (void);
+int load_avg;
 
 #endif /* threads/thread.h */
