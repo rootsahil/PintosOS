@@ -217,7 +217,7 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks ++;
-  //ADD MLFQS
+  if (thread_mlfqs){
   thread_current()->recent_cpu ++;
   if (timer_ticks() % TIMER_FREQ == 0){
     enum intr_level old_level = intr_disable();
@@ -226,9 +226,9 @@ timer_interrupt (struct intr_frame *args UNUSED)
 
     intr_set_level(old_level);
   }
-  //END MLFQS
+  }
   struct list_elem *e;
-  
+
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct thread *t = list_entry (e, struct thread, sleep_elem);

@@ -373,6 +373,9 @@ thread_foreach (thread_action_func *func, void *aux)
 void
 thread_set_priority (int new_priority) 
 {
+  if (thread_mlfqs){
+    return;
+  }
   struct thread *cur = thread_current();
   cur->priority = new_priority;
   struct list_elem *next_elem = list_next(&cur->elem);
@@ -401,6 +404,9 @@ donate_priority (struct thread *donor, struct thread *donee)
 int
 thread_get_priority (void) 
 {
+  if (thread_mlfqs) {
+    return thread_current()->priority;
+  }
   return MAX(thread_current()->priority, thread_current()->highest_donated_priority);
 }
 int
@@ -588,7 +594,8 @@ init_thread (struct thread *t, const char *name, int priority)
   t->status = THREAD_BLOCKED;
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
-  t->priority = priority;
+  if (!thread_mlfqs){
+    t->priority = priority;}
   t->highest_donated_priority = -1;
   list_init(t->locks_acquired);
   t->magic = THREAD_MAGIC;
