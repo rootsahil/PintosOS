@@ -5,6 +5,7 @@
 #include <list.h>
 #include <stdint.h>
 #include <threads/synch.h>
+#include <utils.h>
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -89,7 +90,7 @@ struct thread
     char name[16];                      /* Name (for debugging purposes). */
     uint8_t *stack;                     /* Saved stack pointer. */
     int priority;                       /* Priority. */
-    int highest_donated_priority = -1;         //default is -1, means no donations  
+    int highest_donated_priority;         //default is -1, means no donations  
     struct semaphore timer_sema;        /* Semaphore used to sleep the thread */
     int64_t wake_up_time;               /* Time at which the thread should wake up*/
     struct list_elem allelem;           /* List element for all threads list. */

@@ -115,8 +115,8 @@ void
 timer_sleep (int64_t ticks) 
 {
   if (ticks <= 0)
-    thread_yield ();
-  
+    return;
+
   int64_t start = timer_ticks ();
 
   struct thread *t = thread_current();
@@ -124,13 +124,14 @@ timer_sleep (int64_t ticks)
   init_sleeping_thread(t, start + ticks);
 
   // Needs mutual exclusion to ensure the lists are inserted in correct order
-  // The order may be altered at any time by other threads trying to insert
+  // Other threads may add onto the list, which changes the order of the list. 
   sema_down(&sema_sleeping_list);
   list_insert_ordered(&sleeping_list, &t->sleep_elem, less_sleeping, NULL);
   sema_up(&sema_sleeping_list);
 
-  // Initialise sema to 0, and wait the thread's wake up time
-  // sema_up will only be called by timer_interrupt
+  // Initialise sema to 0, and wait for the thread to be waken up 
+  // by timer_interrupt
+  // timer_interrupt will call sema_up to wake the thread up
   sema_down(&t->timer_sema);
 
 }
@@ -206,15 +207,13 @@ timer_print_stats (void)
 }
 
 /* Timer interrupt handler. */
+
 static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
-  enum intr_level old_level;
-
   struct list_elem *e;
   
-  sema_down(&sema_sleeping_list);
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct thread *t = list_entry (e, struct thread, sleep_elem);
@@ -225,7 +224,6 @@ timer_interrupt (struct intr_frame *args UNUSED)
       break;
     }
   }
-  sema_up(&sema_sleeping_list);
   thread_tick ();
 
 }
