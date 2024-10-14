@@ -1,0 +1,14 @@
+{
+    "files.associations": {
+        "list.h": "c",
+        "stdio.h": "c",
+        "mutex": "c",
+        "shared_mutex": "c",
+        "interrupt.h": "c",
+        "flags.h": "c",
+        "stddef.h": "c",
+        "string.h": "c",
+        "debug.h": "c",
+        "synch.h": "c"
+    }
+}
