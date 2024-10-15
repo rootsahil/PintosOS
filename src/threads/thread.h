@@ -5,6 +5,7 @@
 #include <list.h>
 #include <stdint.h>
 #include <threads/synch.h>
+#include <utils.h>
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -94,10 +95,10 @@ struct thread
     int64_t wake_up_time;               /* Time at which the thread should wake up*/
     struct list_elem allelem;           /* List element for all threads list. */
     
-    struct list *locks_acquired;         // list of locks that the thread has acquired. 
+    struct list locks_acquired;         // list of locks that the thread has acquired. 
 
     /* Shared between thread.c and synch.c. */
-    struct list_elem elem;              /* List element. */
+    struct list_elem elem;              /* List element. pushed into sema list or ready list */
     struct list_elem sleep_elem;        /* List element to be pushed onto the sleeping list*/
 
 #ifdef USERPROG
@@ -113,6 +114,7 @@ struct thread
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
+extern struct list ready_list;
 
 void thread_init (void);
 void thread_start (void);
@@ -142,7 +144,7 @@ int thread_get_priority (void);
 int get_priority (struct thread* t);
 void thread_set_priority (int);
 bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux);
-
+void yield_to_highest_thread(struct thread *t);
 
 int thread_get_nice (void);
 void thread_set_nice (int);

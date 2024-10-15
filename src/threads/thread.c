@@ -1,3 +1,4 @@
+#define DEBUG
 #include "threads/thread.h"
 #include <debug.h>
 #include <stddef.h>
@@ -24,7 +25,8 @@
 
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
-static struct list ready_list;
+static struct lock lock_ready_list;
+struct list ready_list;
 
 /* List of all processes.  Processes are added to this list
    when they are first scheduled and removed when they exit. */
@@ -73,6 +75,7 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 static void add_to_ready_list(struct thread *t);
+static void print_ready_list (void);
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
    general and it is possible in this case only because loader.S
@@ -94,7 +97,7 @@ thread_init (void)
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);  
-
+  lock_init (&lock_ready_list);
 
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
@@ -197,7 +200,6 @@ thread_create (const char *name, int priority,
   /* Initialize thread. */
   init_thread (t, name, priority);
   tid = t->tid = allocate_tid ();
-  printf("Initialising thread \"%s\"\n", name);
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
      member cannot be observed. */
@@ -222,7 +224,7 @@ thread_create (const char *name, int priority,
 
   /* Add to run queue. */
   thread_unblock (t);
-
+  yield_to_highest_thread(t);
   return tid;
 }
 
@@ -237,7 +239,7 @@ thread_block (void)
 {
   ASSERT (!intr_context ());
   ASSERT (intr_get_level () == INTR_OFF);
-
+  PRINT("Blocking %s\n", thread_current()->name);
   thread_current ()->status = THREAD_BLOCKED;
   schedule ();
 }
@@ -256,11 +258,12 @@ thread_unblock (struct thread *t)
   enum intr_level old_level;
 
   ASSERT (is_thread (t));
-
   old_level = intr_disable ();
   ASSERT (t->status == THREAD_BLOCKED);
   add_to_ready_list(t);
+  PRINT("Unblocking %s", t->name);
   t->status = THREAD_READY;
+
   intr_set_level (old_level);
 }
 
@@ -313,7 +316,7 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   intr_disable ();
   struct thread *t = thread_current();
-  while (!list_empty(t->locks_acquired)) {
+  while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);
     lock_release(lock_to_release);
   }
@@ -330,7 +333,8 @@ void
 thread_yield (void) 
 {
   struct thread *cur = thread_current ();
-  enum intr_level old_level;
+  const char *cur_name = cur->name;
+   enum intr_level old_level;
   
   ASSERT (!intr_context ());
 
@@ -366,26 +370,24 @@ thread_set_priority (int new_priority)
 {
   struct thread *cur = thread_current();
   cur->priority = new_priority;
-  struct list_elem *next_elem = list_next(&cur->elem);
-  if (next_elem != NULL){ // Not the tail of the list
-    struct thread *next_thread = list_entry(next_elem, struct thread, elem);
-    /* If the current thread no longer has the strictly highest priority,
-       We pop it (from the front), and insert it again to the right order.
+  if (!list_empty(&ready_list)){ 
+    struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
+    /* If the current thread no longer has the strictly highest priority, 
+       we yield it. 
      */
-    if (get_priority(next_thread) > thread_get_priority()){
-      list_pop_front(&ready_list); 
-      add_to_ready_list(cur); 
-    }
-
+    yield_to_highest_thread(t_front);
   }
 }
+
+/*
+PRE: donor must have higher priority than the donee, doner should be 
+Donor should also be the current running thread no? 
+*/ 
 
 void 
 donate_priority (struct thread *donor, struct thread *donee) 
 {
-  if (donor->highest_donated_priority> donee->highest_donated_priority) {
-    donee->highest_donated_priority = donor->highest_donated_priority;
-  } 
+  donee->highest_donated_priority = get_priority(donor);
 }
 
 /* Returns the current thread's priority. */
@@ -475,9 +477,8 @@ static void
 kernel_thread (thread_func *function, void *aux) 
 {
   ASSERT (function != NULL);
-
+  PRINT ("Entering thread %s\n", thread_current()->name);
   intr_enable ();       /* The scheduler runs with interrupts off. */
-  printf("Calling auxilliary function from thread\n");
   function (aux);       /* Execute the thread function. */
   thread_exit ();       /* If function() returns, kill the thread. */
 }
@@ -516,15 +517,15 @@ init_thread (struct thread *t, const char *name, int priority)
   ASSERT (t != NULL);
   ASSERT (PRI_MIN <= priority && priority <= PRI_MAX);
   ASSERT (name != NULL);
-
   memset (t, 0, sizeof *t);
   t->status = THREAD_BLOCKED;
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
   t->highest_donated_priority = -1;
-  list_init(t->locks_acquired);
+  list_init(&t->locks_acquired);
   t->magic = THREAD_MAGIC;
+  t->highest_donated_priority = -1;
   sema_init(&t->timer_sema, 0);
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
@@ -623,9 +624,9 @@ static void
 
   if (cur != next){
     prev = switch_threads (cur, next);
-    printf("Switching next thread");
   }
   thread_schedule_tail (prev);
+
 }
 
 /* Returns a tid to use for a new thread. */
@@ -656,14 +657,33 @@ bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *au
 /* Adds a thread t to the ready list in sorted order. Yields the current thread
    if it no longer has the highest priority. */
 static void add_to_ready_list(struct thread *t){
-  list_insert_ordered(&ready_list, &t->elem, cmp_priority, 0);
-  struct thread *cur = thread_current(); // init for debug
-  // printf("First Thread: %s with priority: %i\n", t->name, t->priority);
-  // printf("Thread current:%s with priority: %i\n", cur->name, cur->priority);
-  if (strcmp(t->name, "idle") == 0 && get_priority(t) > get_priority(cur)){ // TODO: do we not yield the idle thread??? 
-    // printf("Priorities %i > %i \n", get_priority(t), get_priority(cur));
-    // printf("Yielding the current thread: %s\n", cur->name);
+  list_insert_ordered (&ready_list, &t->elem, cmp_priority, 0);
+
+}
+
+static void print_ready_list (void){
+  struct list_elem *e;
+  printf("Ready list: ");
+  for (e = list_begin (&ready_list); e != list_end (&ready_list);
+       e = list_next (e))
+    {
+      struct thread *t = list_entry (e, struct thread, elem);
+      printf ("%s ", t->name);
+    }
+  printf("\n");
+}
+
+void yield_to_highest_thread(struct thread *t){
+  if (get_priority(t) > get_priority(thread_current())){
     thread_yield();
-  } 
+  }
+}
+
+struct thread *ready_list_front(){
+  if (list_empty(&ready_list)){
+    return NULL;
+  }
   
+
+
 }
