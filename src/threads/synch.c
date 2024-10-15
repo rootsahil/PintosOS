@@ -125,7 +125,13 @@ sema_up (struct semaphore *sema)
   sema->value++;
   intr_set_level (old_level);
   
-
+  if (!list_empty(&ready_list)){ 
+    struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
+    /* If the current thread no longer has the strictly highest priority, 
+       we yield it. 
+     */
+    yield_to_highest_thread(t_front);
+  }
 }
 
 static void sema_test_helper (void *sema_);
@@ -249,12 +255,17 @@ lock_release (struct lock *lock)
   ASSERT (lock == list_entry(list_front(&thread_current()->locks_acquired), struct lock, elem));
   /* ensures that the current lock is the first in the locks_acquired list so that locks are released in the order
      that they were obtained.*/
+    
+  struct thread *first_waiter;
 
-  lock->holder->highest_donated_priority = -1;
 
   list_remove(&lock->elem);
   lock->holder = NULL;
   sema_up (&lock->semaphore);
+  if (!list_empty(&lock->semaphore.waiters)){
+    first_waiter = list_entry(list_front(&lock->semaphore.waiters), struct thread, elem);
+    lock->holder->highest_donated_priority = get_priority(first_waiter);
+  } 
 }
 
 /* Returns true if the current thread holds LOCK, false
@@ -273,7 +284,13 @@ struct semaphore_elem
   {
     struct list_elem elem;              /* List element. */
     struct semaphore semaphore;         /* This semaphore. */
+    struct thread *thread;                   /* The thread that will be waited, this is to make comparisons*/
   };
+static bool cmp_cond_priority(const struct list_elem *a, const struct list_elem *b, void *aux UNUSED){
+  struct thread *t_a = list_entry(a, struct semaphore_elem, elem)->thread;
+  struct thread *t_b = list_entry(b, struct semaphore_elem, elem)->thread;
+  return get_priority(t_a) > get_priority(t_b);
+}
 
 /* Initializes condition variable COND.  A condition variable
    allows one piece of code to signal a condition and cooperating
@@ -317,10 +334,12 @@ cond_wait (struct condition *cond, struct lock *lock)
   ASSERT (lock_held_by_current_thread (lock));
   
   sema_init (&waiter.semaphore, 0);
-  list_push_back (&cond->waiters, &waiter.elem); // not sure what elem this is
+  waiter.thread = thread_current();
+  // list_push_back (&cond->waiters, &waiter.elem);
+  list_insert_ordered(&cond->waiters, &waiter.elem, cmp_cond_priority, 0);
   lock_release (lock);
-  sema_down (&waiter.semaphore);
-  lock_acquire (lock);
+  sema_down (&waiter.semaphore); // Puts the current thread to sleep, ie it waits 
+  lock_acquire (lock); 
 }
 
 /* If any threads are waiting on COND (protected by LOCK), then
@@ -341,6 +360,8 @@ cond_signal (struct condition *cond, struct lock *lock UNUSED)
   if (!list_empty (&cond->waiters)) 
     sema_up (&list_entry (list_pop_front (&cond->waiters),
                           struct semaphore_elem, elem)->semaphore);
+
+  // Wakes up the waiter.
 }
 
 /* Wakes up all threads, if any, waiting on COND (protected by
