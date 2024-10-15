@@ -648,7 +648,7 @@ allocate_tid (void)
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
 
 /* Compares 2 threads based on descending order of priority. */
-bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux){
+bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux UNUSED){
   struct thread *t_a = list_entry(a, struct thread, elem);
   struct thread *t_b = list_entry(b, struct thread, elem);
   return get_priority(t_a) > get_priority(t_b);
