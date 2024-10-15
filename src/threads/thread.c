@@ -1,3 +1,4 @@
+// #define DEBUG
 #include "threads/thread.h"
 #include <debug.h>
 #include <stddef.h>
@@ -224,6 +225,7 @@ thread_create (const char *name, int priority,
   /* Add to run queue. */
   thread_unblock (t);
   yield_to_highest_thread(t);
+
   return tid;
 }
 
@@ -262,7 +264,6 @@ thread_unblock (struct thread *t)
   add_to_ready_list(t);
   PRINT("Unblocking %s", t->name);
   t->status = THREAD_READY;
-
   intr_set_level (old_level);
 }
 
@@ -332,7 +333,6 @@ void
 thread_yield (void) 
 {
   struct thread *cur = thread_current ();
-  const char *cur_name = cur->name;
   enum intr_level old_level;
   
   ASSERT (!intr_context ());
@@ -529,6 +529,7 @@ init_thread (struct thread *t, const char *name, int priority)
   ASSERT (PRI_MIN <= priority && priority <= PRI_MAX);
   ASSERT (name != NULL);
   memset (t, 0, sizeof *t);
+  PRINT("Initialising %s\n", name);
   t->status = THREAD_BLOCKED;
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
@@ -669,10 +670,13 @@ bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *au
    if it no longer has the highest priority. */
 static void add_to_ready_list(struct thread *t){
   list_insert_ordered (&ready_list, &t->elem, cmp_priority, 0);
-
+  // print_ready_list();
 }
 
 static void print_ready_list (void){
+  enum intr_level old_level;
+
+  old_level = intr_disable();
   struct list_elem *e;
   printf("Ready list: ");
   for (e = list_begin (&ready_list); e != list_end (&ready_list);
@@ -682,10 +686,13 @@ static void print_ready_list (void){
       printf ("%s ", t->name);
     }
   printf("\n");
+  intr_set_level (old_level);
+
 }
 
 void yield_to_highest_thread(struct thread *t){
-  if (get_priority(t) > get_priority(thread_current())){
+  if (get_priority(t) > get_priority(thread_current()) && !intr_context()){
+    // PRINT("Yielding %s to %s\n", thread_current()->name, t->name);
     thread_yield();
   }
 }
