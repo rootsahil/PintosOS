@@ -337,10 +337,12 @@ thread_yield (void)
   ASSERT (!intr_context ());
 
   old_level = intr_disable ();
+
   if (cur != idle_thread) 
-    add_to_ready_list(cur);
+      add_to_ready_list(cur);
   cur->status = THREAD_READY;
   schedule ();
+  
   intr_set_level (old_level);
 }
 
@@ -386,6 +388,16 @@ void
 donate_priority (struct thread *donor, struct thread *donee) 
 {
   donee->highest_donated_priority = get_priority(donor);
+  // everytime this is called, we have to re-sort any list which is sorted by priority that the thread is in
+  struct list *locksAcquired = &donor->locks_acquired;
+  struct list_elem *e;
+  if (!list_empty(locksAcquired)) {
+    for (e = list_begin(locksAcquired); e != list_end(locksAcquired); e = list_next(e)) {
+      struct lock *lock_ptr;
+      lock_ptr = list_entry(e, struct lock, elem); // Convert list_elem to struct lock
+      list_sort(&(lock_ptr->semaphore.waiters), cmp_priority, NULL);
+  }
+}
 }
 
 /* Returns the current thread's priority. */
