@@ -98,7 +98,6 @@ thread_init (void)
   list_init (&ready_list);
   list_init (&all_list);  
   lock_init (&lock_ready_list);
-
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
   init_thread (initial_thread, "main", PRI_DEFAULT);
@@ -526,6 +525,8 @@ init_thread (struct thread *t, const char *name, int priority)
   list_init(&t->locks_acquired);
   t->magic = THREAD_MAGIC;
   t->highest_donated_priority = -1;
+  t->wait_for_lock = NULL;
+  t->elem_list = NULL;
   sema_init(&t->timer_sema, 0);
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);

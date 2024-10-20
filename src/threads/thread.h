@@ -85,21 +85,25 @@ typedef int tid_t;
 struct thread
   {
     /* Owned by thread.c. */
-    tid_t tid;                          /* Thread identifier. */
-    enum thread_status status;          /* Thread state. */
-    char name[16];                      /* Name (for debugging purposes). */
-    uint8_t *stack;                     /* Saved stack pointer. */
-    int priority;                       /* Priority. */
-    int highest_donated_priority;         //default is -1, means no donations  
-    struct semaphore timer_sema;        /* Semaphore used to sleep the thread */
-    int64_t wake_up_time;               /* Time at which the thread should wake up*/
-    struct list_elem allelem;           /* List element for all threads list. */
+    tid_t tid;                    /* Thread identifier. */
+    enum thread_status status;    /* Thread state. */
+    char name[16];                /* Name (for debugging purposes). */
+    uint8_t *stack;               /* Saved stack pointer. */
+    int priority;                 /* Priority. */
+    int highest_donated_priority; /* default is -1, means no donations */ 
+    struct semaphore timer_sema;  /* Semaphore used to sleep the thread */
+    int64_t wake_up_time;         /* Time at which the thread should wake up*/
+    struct list_elem allelem;     /* List element for all threads list. */
     
-    struct list locks_acquired;         // list of locks that the thread has acquired. 
+    struct list locks_acquired;   /* list of locks acquired by the thread.*/ 
 
     /* Shared between thread.c and synch.c. */
-    struct list_elem elem;              /* List element. pushed into sema list or ready list */
-    struct list_elem sleep_elem;        /* List element to be pushed onto the sleeping list*/
+    struct list_elem elem;        /* List element. Either sema list or ready list */
+    struct list *elem_list;       /* The list that elem is currently in */
+    struct lock *wait_for_lock;  /* Lock that the thread is waiting to acquire. */
+                                    
+                                    
+    struct list_elem sleep_elem;  /* List element pushed onto the sleeping list*/
 
 #ifdef USERPROG
     /* Owned by userprog/process.c. */

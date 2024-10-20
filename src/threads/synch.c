@@ -25,7 +25,7 @@
    PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR
    MODIFICATIONS.
 */
-
+// #define DEBUG
 #include "threads/synch.h"
 #include <stdio.h>
 #include <string.h>
@@ -69,8 +69,8 @@ sema_down (struct semaphore *sema)
   old_level = intr_disable ();
   while (sema->value == 0) 
     {
-      list_insert_ordered(&sema->waiters, &thread_current ()->elem, cmp_priority, 0);
-      // list_push_back(&sema->waiters, &thread_current()->elem);
+      list_insert_ordered(&sema->waiters, &thread_current()->elem, cmp_priority, 0);
+      thread_current ()-> elem_list = &sema->waiters; 
       thread_block ();
     }
   
@@ -109,7 +109,11 @@ sema_try_down (struct semaphore *sema)
 /* Up or "V" operation on a semaphore.  Increments SEMA's value
    and wakes up one thread of those waiting for SEMA, if any.
 
-   This function may be called from an interrupt handler. */
+   This function may be called from an interrupt handler. 
+   Might yield to the current thread if it no longer has the highest priority.
+
+   We can suppose that the thread_current before and after sema_up may be different.
+   */
 void
 sema_up (struct semaphore *sema) 
 {
@@ -118,10 +122,13 @@ sema_up (struct semaphore *sema)
   ASSERT (sema != NULL);
 
   old_level = intr_disable ();
-  if (!list_empty (&sema->waiters)) 
-    thread_unblock (list_entry (list_pop_front (&sema->waiters),
-                                struct thread, elem));
-  
+  if (!list_empty (&sema->waiters)){
+    struct thread *t = list_entry (list_pop_front (&sema->waiters),
+                                struct thread, elem);
+    t->elem_list = NULL;
+    thread_unblock (t);
+  } 
+    
   sema->value++;
   intr_set_level (old_level);
   
@@ -137,7 +144,7 @@ sema_up (struct semaphore *sema)
 static void sema_test_helper (void *sema_);
 
 /* Self-test for semaphores that makes control "ping-pong"
-   between a pair of threads.  Insert calls to printf() to see
+   between a pair of threads.  Insert calls to PRINT() to see
    what's going on. */
 void
 sema_self_test (void) 
@@ -145,7 +152,7 @@ sema_self_test (void)
   struct semaphore sema[2];
   int i;
 
-  printf ("Testing semaphores...");
+  PRINT ("Testing semaphores...");
   sema_init (&sema[0], 0);
   sema_init (&sema[1], 0);
   thread_create ("sema-test", PRI_DEFAULT, sema_test_helper, &sema);
@@ -154,7 +161,7 @@ sema_self_test (void)
       sema_up (&sema[0]);
       sema_down (&sema[1]);
     }
-  printf ("done.\n");
+  PRINT ("done.\n");
 }
 
 /* Thread function used by sema_self_test(). */
@@ -209,15 +216,27 @@ lock_acquire (struct lock *lock)
   ASSERT (lock != NULL);
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
+  struct thread *cur = thread_current();
 
-  // if the lock has a holder, then we want to call donate. 
-  if (lock->holder != NULL) {
-    // donate 
-    lock->holder->highest_donated_priority = MAX(get_priority(thread_current()), lock->holder->highest_donated_priority);
+  /* We loop through the Wait-For graph until the current thread
+     no longer is waiting for another */
+  struct lock *wait_lock = lock;
+  while (wait_lock != NULL && wait_lock->holder != NULL) 
+  {
+    struct thread *t = wait_lock->holder;
+    t->highest_donated_priority = MAX(get_priority(cur), t->highest_donated_priority);
+    // Resort the list that the thread is in
+    if (t->elem_list != NULL){
+      list_remove(&t->elem);
+      list_insert_ordered(t->elem_list, &t->elem, cmp_priority, 0);
+    }
+    wait_lock = t->wait_for_lock;
   }
-
+  
+  cur->wait_for_lock = lock;
   sema_down (&lock->semaphore);
-  lock->holder = thread_current ();
+  cur->wait_for_lock = NULL;
+  lock->holder = cur;
   list_push_front(&lock->holder->locks_acquired, &lock->elem);
 }
 
@@ -249,23 +268,38 @@ lock_try_acquire (struct lock *lock)
 void
 lock_release (struct lock *lock) 
 {
+  struct thread *cur = thread_current();
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
-  ASSERT (!list_empty(&thread_current()->locks_acquired));
-  ASSERT (lock == list_entry(list_front(&thread_current()->locks_acquired), struct lock, elem));
+  ASSERT (!list_empty(&cur->locks_acquired));
+  // ASSERT (lock == list_entry(list_front(&cur->locks_acquired), struct lock, elem));
   /* ensures that the current lock is the first in the locks_acquired list so that locks are released in the order
      that they were obtained.*/
-    
-  struct thread *first_waiter;
 
-
+  // PRINT("%s releasing lock\n",cur()->name);
   list_remove(&lock->elem);
+  /*At any given moment, we can assume that if a thread holds any locks, 
+    Then, the waiters on each locks will try to donate priority to this thread
+    We can see this as waiters trying to 'lobby' for their interests. In a way, the waiters are like voters
+    If the voters have a weak 'vote', ie their priority is less than the thread's base priority, then it doesn't matter.
+    Our calculation for effective priority takes account for this. 
+    So, we should se the highest_donated_priority to be the max out of all of these votes. 
+    */ 
+  struct list_elem *e;
+  cur->highest_donated_priority = -1; // Reset it
+  for (e = list_begin(&cur->locks_acquired); e != list_end(&cur->locks_acquired); e = list_next(e)){
+    struct lock *lock = list_entry(e, struct lock, elem);
+    if (!list_empty(&lock->semaphore.waiters)){
+      struct thread* highest_waiter = list_entry(list_front(&lock->semaphore.waiters), struct thread, elem);
+      cur->highest_donated_priority = MAX(cur->highest_donated_priority, get_priority(highest_waiter));
+
+    }
+  }
   lock->holder = NULL;
-  sema_up (&lock->semaphore);
-  if (!list_empty(&lock->semaphore.waiters)){
-    first_waiter = list_entry(list_front(&lock->semaphore.waiters), struct thread, elem);
-    lock->holder->highest_donated_priority = get_priority(first_waiter);
-  } 
+
+
+  sema_up (&lock->semaphore); // Wake up one of the waiters, pass the lock to the waiter?,
+
 }
 
 /* Returns true if the current thread holds LOCK, false
