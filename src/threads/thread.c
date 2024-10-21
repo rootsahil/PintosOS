@@ -63,13 +63,14 @@ static unsigned thread_ticks;   /* # of timer ticks since last yield. */
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "-mlfqs". */
 bool thread_mlfqs;
+int load_avg;
 
 static void kernel_thread (thread_func *, void *aux);
 
 static void idle (void *aux UNUSED);
 static struct thread *running_thread (void);
 static struct thread *next_thread_to_run (void);
-static void init_thread (struct thread *, const char *name, int priority, int parent_recent_cpu);
+static void init_thread (struct thread *, const char *name, int priority, int parent_recent_cpu, int parent_niceness);
 static bool is_thread (struct thread *) UNUSED;
 static void *alloc_frame (struct thread *, size_t size);
 static void schedule (void);
@@ -79,7 +80,6 @@ static void add_to_ready_list(struct thread *t);
 // static void print_ready_list (void);
 
 //the global variable for the load average for BSD Scheduler
-//fixed_point_t load_avg;
 
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
@@ -105,13 +105,15 @@ thread_init (void)
   lock_init (&lock_ready_list);
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
-  init_thread (initial_thread, "main", PRI_DEFAULT, 0);
+	//Initilaiszing to 0 using fixed-point representaion
+  load_avg = int_to_fp(0);
+  PRINT("Initial load average: %i\n", load_avg);
+
+  init_thread (initial_thread, "main", PRI_DEFAULT, 0, 0);
   initial_thread->status = THREAD_RUNNING;
   initial_thread->tid = allocate_tid ();
+  initial_thread->nice = 0;
   initial_thread->recent_cpu = 0;
-
-	//Initilaiszing to 0 using fixed-point representaion
-	load_avg = int_to_fp(0);
 }
 
 /* Starts preemptive thread scheduling by enabling interrupts.
@@ -206,7 +208,7 @@ thread_create (const char *name, int priority,
     return TID_ERROR;
 
   /* Initialize thread. */
-  init_thread (t, name, priority, thread_get_recent_cpu());
+  init_thread (t, name, priority, thread_current()->recent_cpu, thread_get_nice());
   tid = t->tid = allocate_tid ();
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
@@ -408,14 +410,14 @@ get_priority (struct thread *t)
 
 //updating thread priority
 
-void thread_update_priority(struct thread *t) {
+void thread_update_priority(struct thread *t, void *aux) {
 
   enum intr_level old_level = intr_disable(); // added disable
   if (t != idle_thread) {
 
 
     //calculate recent cpu from scratch 
-    int new_priority = PRI_MAX - (fp_div_int((t->recent_cpu), 4)) - (2 * t -> nice);
+    int new_priority = fp_to_int_round_to_zero(int_to_fp(PRI_MAX) - fp_sub_int((fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
 
 	if (new_priority > PRI_MAX) {
 		new_priority = PRI_MAX;
@@ -426,12 +428,12 @@ void thread_update_priority(struct thread *t) {
 
 	t -> priority = new_priority;
 
-	if (t == thread_current() && !list_empty(&ready_list)) {
-		struct thread *highest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
-		if (t -> priority < highest_priority_ready_thread -> priority) {
-			thread_yield();
-		}
-	}
+	// if (t == thread_current() && !list_empty(&ready_list)) {
+	// 	struct thread *highest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
+	// 	if (t -> priority < highest_priority_ready_thread -> priority) {
+	// 		thread_yield();
+	// 	}
+	// }
  }
 
  intr_set_level(old_level);
@@ -446,7 +448,7 @@ thread_set_nice (int nice)
   struct thread *current_thread = thread_current();
   current_thread -> nice = nice;
 
-  thread_update_priority(current_thread);
+  thread_update_priority(current_thread, NULL);
 
   if (!list_empty(&ready_list)) {
     if (current_thread -> priority < list_entry(list_front(&ready_list), struct thread, elem) -> priority) {
@@ -466,23 +468,29 @@ thread_get_nice (void)
   return thread_current() -> nice;
 }
 
-/* Returns 100 times the system load average. */
-int
-thread_get_load_avg (void) 
-{
 
-	int size_of_ready_list = list_size(&ready_list);
+void calculate_load_avg(void) {
 
-	if (thread_current() != idle_thread) {
+  int size_of_ready_list = list_size(&ready_list);
+
+  if (thread_current() != idle_thread) {
 	    size_of_ready_list++;
-	}
+	} else {
+    size_of_ready_list = 0; // idle thread running indicates no ready threads.
+  }
 
 	int first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
 	int second_part = fp_div_int(int_to_fp(size_of_ready_list), 60);
 
-
+  PRINT("Calling load avg firstpart:%i secondpart:%i\n", first_part, second_part);
 	load_avg = fp_add(first_part, second_part);
 
+}
+
+/* Returns 100 times the system load average. */
+int
+thread_get_load_avg (void) 
+{
 	return fp_to_int_nearest(fp_mul_int(load_avg, 100));
 }
 
@@ -491,7 +499,7 @@ int
 thread_get_recent_cpu (void)
 {
   // calculate from scratch 
-  return fp_mul_int((thread_current()->recent_cpu), 100);
+  return fp_to_int_nearest(((thread_current()->recent_cpu), 100));
 }
 
 
@@ -572,7 +580,7 @@ is_thread (struct thread *t)
    has been made.
    */
 static void
-init_thread (struct thread *t, const char *name, int priority, int parent_recent_cpu)
+init_thread (struct thread *t, const char *name, int priority, int parent_recent_cpu, int parent_niceness)
 {
   enum intr_level old_level;
 
@@ -584,8 +592,14 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   t->status = THREAD_BLOCKED;
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
+  t->recent_cpu = parent_recent_cpu;
+  t->nice = parent_niceness;
   if (!thread_mlfqs){
     t->priority = priority;}
+  else {
+    t-> priority = fp_to_int_round_to_zero(int_to_fp(PRI_MAX) - fp_sub_int((fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
+    PRINT("Priority %i\n", t->priority);
+  }
   t->highest_donated_priority = -1;
   list_init(&t->locks_acquired);
   t->magic = THREAD_MAGIC;
@@ -593,7 +607,6 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   t->wait_for_lock = NULL;
   t->elem_list = NULL;
   sema_init(&t->timer_sema, 0);
-  t->recent_cpu = 0;
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
   intr_set_level (old_level);

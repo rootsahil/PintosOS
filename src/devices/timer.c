@@ -228,7 +228,7 @@ timer_interrupt (struct intr_frame *args UNUSED)
       enum intr_level old_level = intr_disable();
 
       thread_foreach(&calc_recent_cpu, NULL);
-      thread_get_load_avg(); 
+      calculate_load_avg ();
 
       intr_set_level(old_level);
     }

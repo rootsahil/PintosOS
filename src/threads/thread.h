@@ -126,6 +126,8 @@ struct thread
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
 extern struct list ready_list;
+extern int load_avg;
+
 
 void thread_init (void);
 void thread_start (void);
@@ -154,7 +156,7 @@ void thread_foreach (thread_action_func *, void *);
 int thread_get_priority (void);
 int get_priority (struct thread* t);
 void thread_set_priority (int);
-void thread_update_priority(struct thread *t);
+void thread_update_priority(struct thread *t, void *aux);
 bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux);
 void yield_to_highest_thread(struct thread *t);
 
@@ -162,6 +164,5 @@ int thread_get_nice (void);
 void thread_set_nice (int);
 int thread_get_recent_cpu (void);
 int thread_get_load_avg (void);
-int load_avg;
-
+void calculate_load_avg (void);
 #endif /* threads/thread.h */
