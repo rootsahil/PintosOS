@@ -206,14 +206,31 @@ timer_print_stats (void)
   printf ("Timer: %"PRId64" ticks\n", timer_ticks ());
 }
 
+static void calc_recent_cpu(struct thread *t, void *aux){
+  int first_part = fp_mul_int(load_avg, 2);
+  int second_part = fp_div(first_part, fp_add_int(first_part, 1));
+  int result = fp_add_int(fp_mul(second_part, t->recent_cpu), t->nice);
+	t->recent_cpu = result;
+}
+
 /* Timer interrupt handler. */
 
 static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
-  ticks++;
+  ticks ++;
+  if (thread_mlfqs){
+  thread_current()->recent_cpu ++;
+  if (timer_ticks() % TIMER_FREQ == 0){
+    enum intr_level old_level = intr_disable();
+
+    thread_foreach(&calc_recent_cpu, NULL);
+
+    intr_set_level(old_level);
+  }
+  }
   struct list_elem *e;
-  
+
   while (!list_empty(&sleeping_list)){
     e = list_front(&sleeping_list);
     struct thread *t = list_entry (e, struct thread, sleep_elem);
