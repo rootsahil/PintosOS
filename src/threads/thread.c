@@ -5,6 +5,8 @@
 #include <random.h>
 #include <stdio.h>
 #include <string.h>
+#include <list.h>
+#include <utils.h>
 #include "threads/flags.h"
 #include "threads/interrupt.h"
 #include "threads/intr-stubs.h"
@@ -12,9 +14,7 @@
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
-#include <list.h>
-#include <utils.h>
-#include "fixed-point.h"
+#include "lib/fixed-point.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -76,14 +76,11 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 static void add_to_ready_list(struct thread *t);
-<<<<<<< HEAD
-static void print_ready_list (void);
-=======
+// static void print_ready_list (void);
 
 //the global variable for the load average for BSD Scheduler
 //fixed_point_t load_avg;
 
->>>>>>> bsd-scheduler
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
    general and it is possible in this case only because loader.S
@@ -394,27 +391,6 @@ thread_set_priority (int new_priority)
   }
 }
 
-/*
-PRE: donor must have higher priority than the donee, doner should be 
-Donor should also be the current running thread no? 
-*/ 
-
-void 
-donate_priority (struct thread *donor, struct thread *donee) 
-{
-  donee->highest_donated_priority = get_priority(donor);
-  // everytime this is called, we have to re-sort any list which is sorted by priority that the thread is in
-  struct list *locksAcquired = &donor->locks_acquired;
-  struct list_elem *e;
-  if (!list_empty(locksAcquired)) {
-    for (e = list_begin(locksAcquired); e != list_end(locksAcquired); e = list_next(e)) {
-      struct lock *lock_ptr;
-      lock_ptr = list_entry(e, struct lock, elem); // Convert list_elem to struct lock
-      list_sort(&(lock_ptr->semaphore.waiters), cmp_priority, NULL);
-  }
-}
-}
-
 /* Returns the current thread's priority. */
 int
 thread_get_priority (void) 
@@ -428,30 +404,6 @@ int
 get_priority (struct thread *t) 
 {
   return MAX(t->priority, t->highest_donated_priority);
-}
-
-
-/* Sets the current thread's nice value to NICE. */
-void
-thread_set_nice (int nice)
-{
-  /* Not yet implemented. */
-
-  enum intr_level old_level = intr_disable();
-
-  struct thread *current_thread = thread_current();
-  current_thread -> nice = nice;
-
-  thread_update_priority(current_thread);
-
-  if (!list_empty(&ready_list)) {
-    if (current_thread -> priority < list_entry(list_front(&ready_list), struct thread, elem) -> priority) {
-      thread_yield();
-    }
-  }
-
-  intr_set_level(old_level);
-
 }
 
 //updating thread priority
@@ -472,16 +424,37 @@ void thread_update_priority(struct thread *t) {
 
 	t -> priority = new_priority;
 
-	if (t == current_thread() && !list_empty(&ready_list)) {
+	if (t == thread_current() && !list_empty(&ready_list)) {
 		struct thread *highest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
 		if (t -> priority < highest_priority_ready_thread -> priority) {
 			thread_yield();
 		}
 	}
+ }
 
-
+ intr_set_level(old_level);
 }
 
+/* Sets the current thread's nice value to NICE. */
+void
+thread_set_nice (int nice)
+{
+  enum intr_level old_level = intr_disable();
+
+  struct thread *current_thread = thread_current();
+  current_thread -> nice = nice;
+
+  thread_update_priority(current_thread);
+
+  if (!list_empty(&ready_list)) {
+    if (current_thread -> priority < list_entry(list_front(&ready_list), struct thread, elem) -> priority) {
+      thread_yield();
+    }
+  }
+
+  intr_set_level(old_level);
+
+}
 
 /* Returns the current thread's nice value. */
 int
@@ -499,7 +472,7 @@ thread_get_load_avg (void)
 	int size_of_ready_list = list_size(&ready_list);
 
 	if (thread_current() != idle_thread) {
-	    ready_threads++;
+	    size_of_ready_list++;
 	}
 
 	int first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
@@ -508,7 +481,7 @@ thread_get_load_avg (void)
 
 	load_avg = fp_add(first_part, second_part);
 
-	return fp_to_intr_nearest(fp_mul_int(load_avg, 100));
+	return fp_to_int_nearest(fp_mul_int(load_avg, 100));
 }
 
 /* Returns 100 times the current thread's recent_cpu value. */
@@ -752,7 +725,7 @@ static void add_to_ready_list(struct thread *t){
   // print_ready_list();
 }
 
-static void print_ready_list (void){
+/* static void print_ready_list (void){
   enum intr_level old_level;
 
   old_level = intr_disable();
@@ -768,6 +741,7 @@ static void print_ready_list (void){
   intr_set_level (old_level);
 
 }
+*/
 
 void yield_to_highest_thread(struct thread *t){
   if (get_priority(t) > get_priority(thread_current()) && !intr_context()){
@@ -775,16 +749,3 @@ void yield_to_highest_thread(struct thread *t){
     thread_yield();
   }
 }
-
-struct thread *ready_list_front(){
-  if (list_empty(&ready_list)){
-    return NULL;
-  }
-  
-<<<<<<< HEAD
-
-
-}
-=======
-}
->>>>>>> bsd-scheduler

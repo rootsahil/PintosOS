@@ -7,6 +7,7 @@
 #include "threads/interrupt.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
+#include "lib/fixed-point.h"
 
   
 /* See [8254] for hardware details of the 8254 timer chip. */
@@ -206,7 +207,7 @@ timer_print_stats (void)
   printf ("Timer: %"PRId64" ticks\n", timer_ticks ());
 }
 
-static void calc_recent_cpu(struct thread *t, void *aux){
+static void calc_recent_cpu(struct thread *t, void *aux UNUSED){
   int first_part = fp_mul_int(load_avg, 2);
   int second_part = fp_div(first_part, fp_add_int(first_part, 1));
   int result = fp_add_int(fp_mul(second_part, t->recent_cpu), t->nice);
