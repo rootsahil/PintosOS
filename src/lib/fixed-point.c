@@ -13,7 +13,7 @@ int fp_to_int_nearest(int x) {
     if (x >= 0) {
         return (x + (F/2)) / F;
     }
-    if (x <=0) {
+    else {
         return (x - (F/2)) / F;
     }
 }

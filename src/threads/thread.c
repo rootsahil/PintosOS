@@ -69,7 +69,7 @@ static void kernel_thread (thread_func *, void *aux);
 static void idle (void *aux UNUSED);
 static struct thread *running_thread (void);
 static struct thread *next_thread_to_run (void);
-static void init_thread (struct thread *, const char *name, int priority);
+static void init_thread (struct thread *, const char *name, int priority, int parent_recent_cpu);
 static bool is_thread (struct thread *) UNUSED;
 static void *alloc_frame (struct thread *, size_t size);
 static void schedule (void);
@@ -105,7 +105,7 @@ thread_init (void)
   lock_init (&lock_ready_list);
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
-  init_thread (initial_thread, "main", PRI_DEFAULT);
+  init_thread (initial_thread, "main", PRI_DEFAULT, 0);
   initial_thread->status = THREAD_RUNNING;
   initial_thread->tid = allocate_tid ();
   initial_thread->recent_cpu = 0;
@@ -206,7 +206,7 @@ thread_create (const char *name, int priority,
     return TID_ERROR;
 
   /* Initialize thread. */
-  init_thread (t, name, priority);
+  init_thread (t, name, priority, thread_get_recent_cpu());
   tid = t->tid = allocate_tid ();
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
@@ -569,7 +569,7 @@ is_thread (struct thread *t)
    has been made.
    */
 static void
-init_thread (struct thread *t, const char *name, int priority)
+init_thread (struct thread *t, const char *name, int priority, int parent_recent_cpu)
 {
   enum intr_level old_level;
 
@@ -590,7 +590,7 @@ init_thread (struct thread *t, const char *name, int priority)
   t->wait_for_lock = NULL;
   t->elem_list = NULL;
   sema_init(&t->timer_sema, 0);
-  t->recent_cpu = thread_get_recent_cpu();
+  t->recent_cpu = 0;
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
   intr_set_level (old_level);
