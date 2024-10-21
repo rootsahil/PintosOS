@@ -221,15 +221,27 @@ timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks ++;
   if (thread_mlfqs){
-  thread_current()->recent_cpu ++;
-  if (timer_ticks() % TIMER_FREQ == 0){
-    enum intr_level old_level = intr_disable();
 
-    thread_foreach(&calc_recent_cpu, NULL);
+    thread_current()->recent_cpu ++;
 
-    intr_set_level(old_level);
+    if (timer_ticks() % TIMER_FREQ == 0){
+      enum intr_level old_level = intr_disable();
+
+      thread_foreach(&calc_recent_cpu, NULL);
+      thread_get_load_avg(); 
+
+      intr_set_level(old_level);
+    }
+
+    if (timer_ticks() % 4 == 0) {
+      enum intr_level old_level = intr_disable();
+      thread_foreach(&thread_update_priority, NULL);
+      intr_set_level(old_level);
+    }
+
   }
-  }
+
+
   struct list_elem *e;
 
   while (!list_empty(&sleeping_list)){

@@ -413,6 +413,8 @@ void thread_update_priority(struct thread *t) {
   enum intr_level old_level = intr_disable(); // added disable
   if (t != idle_thread) {
 
+
+    //calculate recent cpu from scratch 
     int new_priority = PRI_MAX - (fp_div_int((t->recent_cpu), 4)) - (2 * t -> nice);
 
 	if (new_priority > PRI_MAX) {
@@ -488,6 +490,7 @@ thread_get_load_avg (void)
 int
 thread_get_recent_cpu (void)
 {
+  // calculate from scratch 
   return fp_mul_int((thread_current()->recent_cpu), 100);
 }
 
