@@ -28,12 +28,14 @@ test_mlfqs_load_1 (void)
   start_time = timer_ticks ();
   for (;;) 
     {
+
       load_avg = thread_get_load_avg ();
       ASSERT (load_avg >= 0);
       elapsed = (int)(timer_elapsed (start_time) / TIMER_FREQ);
+      // msg("In test:: load average %i, ticks: %i\n", load_avg, timer_elapsed (start_time));
       if (load_avg > 100)
         fail ("load average is %d.%02d "
-              "but should be between 0 and 1 (after %d seconds)",
+              "but should be between 0 and 1 (aft00er %d seconds)",
               load_avg / 100, load_avg % 100, elapsed);
       else if (load_avg > 50)
         break;

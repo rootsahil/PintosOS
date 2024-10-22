@@ -8,6 +8,8 @@
 #include "threads/synch.h"
 #include "threads/thread.h"
 #include "lib/fixed-point.h"
+#include "utils.h"
+#define DEBUG
 
   
 /* See [8254] for hardware details of the 8254 timer chip. */
@@ -211,6 +213,8 @@ static void calc_recent_cpu(struct thread *t, void *aux UNUSED){
   int first_part = fp_mul_int(load_avg, 2);
   int second_part = fp_div(first_part, fp_add_int(first_part, 1));
   int result = fp_add_int(fp_mul(second_part, t->recent_cpu), t->nice);
+  // printf("first part: %i", first_part);
+  // printf("second part: %i", second_part);
 	t->recent_cpu = result;
 }
 
@@ -219,26 +223,26 @@ static void calc_recent_cpu(struct thread *t, void *aux UNUSED){
 static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
+  // printf("Current thread: %s, cpu: %i", thread_current()->name, thread_current()->recent_cpu);
+  enum intr_level old_level = intr_disable();
+
   ticks ++;
   if (thread_mlfqs){
 
-    thread_current()->recent_cpu ++;
+    thread_current()->recent_cpu = fp_add_int(thread_current()->recent_cpu, 1);
 
     if (timer_ticks() % TIMER_FREQ == 0){
-      enum intr_level old_level = intr_disable();
 
-      thread_foreach(&calc_recent_cpu, NULL);
       calculate_load_avg ();
+      thread_foreach(&calc_recent_cpu, NULL);
 
-      intr_set_level(old_level);
     }
 
-    if (timer_ticks() % 4 == 0) {
-      enum intr_level old_level = intr_disable();
+    if (timer_ticks() % TIME_SLICE == 0) {
       thread_foreach(&thread_update_priority, NULL);
-      intr_set_level(old_level);
     }
 
+    //potential probelm: not yielding after time slice
   }
 
 
@@ -255,6 +259,8 @@ timer_interrupt (struct intr_frame *args UNUSED)
     }
   }
   thread_tick ();
+  intr_set_level(old_level);
+
 
 }
 

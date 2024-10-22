@@ -417,7 +417,7 @@ void thread_update_priority(struct thread *t, void *aux) {
 
 
     //calculate recent cpu from scratch 
-    int new_priority = fp_to_int_round_to_zero(int_to_fp(PRI_MAX) - fp_sub_int((fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
+    int new_priority = fp_to_int_round_to_zero(fp_sub_int(int_to_fp(PRI_MAX) - (fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
 
 	if (new_priority > PRI_MAX) {
 		new_priority = PRI_MAX;
@@ -434,6 +434,7 @@ void thread_update_priority(struct thread *t, void *aux) {
 	// 		thread_yield();
 	// 	}
 	// }
+
  }
 
  intr_set_level(old_level);
@@ -499,7 +500,7 @@ int
 thread_get_recent_cpu (void)
 {
   // calculate from scratch 
-  return fp_to_int_nearest(((thread_current()->recent_cpu), 100));
+  return fp_to_int_nearest(fp_mul_int((thread_current()->recent_cpu), 100));
 }
 
 
@@ -597,7 +598,7 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   if (!thread_mlfqs){
     t->priority = priority;}
   else {
-    t-> priority = fp_to_int_round_to_zero(int_to_fp(PRI_MAX) - fp_sub_int((fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
+    t-> priority = fp_to_int_round_to_zero(fp_sub_int(int_to_fp(PRI_MAX) - (fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
     PRINT("Priority %i\n", t->priority);
   }
   t->highest_donated_priority = -1;
