@@ -77,7 +77,8 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 static void add_to_ready_list(struct thread *t);
-// static void print_ready_list (void);
+static void print_ready_list (void);
+
 
 //the global variable for the load average for BSD Scheduler
 
@@ -107,7 +108,7 @@ thread_init (void)
   initial_thread = running_thread ();
 	//Initilaiszing to 0 using fixed-point representaion
   load_avg = int_to_fp(0);
-  PRINT("Initial load average: %i\n", load_avg);
+  // PRINT("Initial load average: %i\n", load_avg);
 
   init_thread (initial_thread, "main", PRI_DEFAULT, 0, 0);
   initial_thread->status = THREAD_RUNNING;
@@ -234,6 +235,7 @@ thread_create (const char *name, int priority,
 
   /* Add to run queue. */
   thread_unblock (t);
+  PRINT("Attempting to yield %s, from %s", t->name, thread_current()->name);
   yield_to_highest_thread(t);
 
   return tid;
@@ -250,7 +252,6 @@ thread_block (void)
 {
   ASSERT (!intr_context ());
   ASSERT (intr_get_level () == INTR_OFF);
-  PRINT("Blocking %s\n", thread_current()->name);
   thread_current ()->status = THREAD_BLOCKED;
   schedule ();
 }
@@ -272,7 +273,6 @@ thread_unblock (struct thread *t)
   old_level = intr_disable ();
   ASSERT (t->status == THREAD_BLOCKED);
   add_to_ready_list(t);
-  PRINT("Unblocking %s", t->name);
   t->status = THREAD_READY;
   intr_set_level (old_level);
 }
@@ -352,6 +352,7 @@ thread_yield (void)
   if (cur != idle_thread) 
       add_to_ready_list(cur);
   cur->status = THREAD_READY;
+  cur->elem_list = &ready_list;
   schedule ();
   
   intr_set_level (old_level);
@@ -374,8 +375,10 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
-/* Sets the current thread's priority to NEW_PRIORITY. Also yields the current
-   thread if it no longer has the highest priority */
+/* 
+   Sets the current thread's priority to NEW_PRIORITY. Also yields the current
+   thread if it no longer has the highest priority
+*/
 void
 thread_set_priority (int new_priority) 
 {
@@ -383,12 +386,30 @@ thread_set_priority (int new_priority)
     return;
   }
   struct thread *cur = thread_current();
+  int old_priority = get_priority(cur);
   cur->priority = new_priority;
+
+  /* 
+     If the thread's priority changes, we should recalculate donations and
+     Resort the list that the thread is in.
+     This covers both cases:
+     1. If the thread's priority decreases or
+     2. The thread's priority increases.
+  */ 
+  print_ready_list ();
+  if (get_priority(cur) != old_priority){
+    PRINT ("%s %i %i\n", cur->name, get_priority(cur), old_priority);
+    sort_thread_in_list(cur);
+    donate_priority(cur);
+  }
+  print_ready_list ();
   if (!list_empty(&ready_list)){ 
     struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
-    /* If the current thread no longer has the strictly highest priority, 
+    /* 
+       If the current thread no longer has the strictly highest priority, 
        we yield it. 
      */
+    PRINT ("Yielding %s\n", cur->name);
     yield_to_highest_thread(t_front);
   }
 }
@@ -398,46 +419,43 @@ int
 thread_get_priority (void) 
 {
   if (thread_mlfqs) {
-    return thread_current()->priority;
+    return thread_current ()->priority;
   }
-  return MAX(thread_current()->priority, thread_current()->highest_donated_priority);
+  int effective_priority = MAX (thread_current ()->priority, thread_current ()->highest_donated_priority);
+  return effective_priority;
 }
 int
 get_priority (struct thread *t) 
 {
-  return MAX(t->priority, t->highest_donated_priority);
+  int effective_priority = MAX (t->priority, t->highest_donated_priority);
+  return effective_priority;
 }
 
 //updating thread priority
 
 void thread_update_priority(struct thread *t, void *aux) {
-
-  enum intr_level old_level = intr_disable(); // added disable
+  // enum intr_level old_level = intr_disable(); // added disable
   if (t != idle_thread) {
-
-
     //calculate recent cpu from scratch 
     int new_priority = fp_to_int_round_to_zero(fp_sub_int(int_to_fp(PRI_MAX) - (fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
 
-	if (new_priority > PRI_MAX) {
-		new_priority = PRI_MAX;
-	}
-	if (new_priority < PRI_MIN) {
-		new_priority = PRI_MIN;
-	}
+    if (new_priority > PRI_MAX) {
+      new_priority = PRI_MAX;
+    }
+    if (new_priority < PRI_MIN) {
+      new_priority = PRI_MIN;
+    }
 
-	t -> priority = new_priority;
+    t -> priority = new_priority;
 
-	// if (t == thread_current() && !list_empty(&ready_list)) {
-	// 	struct thread *highest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
-	// 	if (t -> priority < highest_priority_ready_thread -> priority) {
-	// 		thread_yield();
-	// 	}
-	// }
+    // if (t == thread_current() && !list_empty(&ready_list)) {
+    // 	struct thread *highest_priority_ready_thread = list_entry(list_front(&ready_list), struct thread, elem);
+    // 	if (t -> priority < highest_priority_ready_thread -> priority) {
+    // 		thread_yield();
+    // 	}
+    // }
+  }
 
- }
-
- intr_set_level(old_level);
 }
 
 /* Sets the current thread's nice value to NICE. */
@@ -483,7 +501,6 @@ void calculate_load_avg(void) {
 	int first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
 	int second_part = fp_div_int(int_to_fp(size_of_ready_list), 60);
 
-  PRINT("Calling load avg firstpart:%i secondpart:%i\n", first_part, second_part);
 	load_avg = fp_add(first_part, second_part);
 
 }
@@ -549,6 +566,7 @@ kernel_thread (thread_func *function, void *aux)
 {
   ASSERT (function != NULL);
   PRINT ("Entering thread %s\n", thread_current()->name);
+  print_ready_list ();
   intr_enable ();       /* The scheduler runs with interrupts off. */
   function (aux);       /* Execute the thread function. */
   thread_exit ();       /* If function() returns, kill the thread. */
@@ -601,10 +619,10 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
     t-> priority = fp_to_int_round_to_zero(fp_sub_int(int_to_fp(PRI_MAX) - (fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
     PRINT("Priority %i\n", t->priority);
   }
-  t->highest_donated_priority = -1;
+  t->highest_donated_priority = PRI_NO_DONATIONS;
   list_init(&t->locks_acquired);
+  sema_init(&t->read_write_priority_sema, 0);
   t->magic = THREAD_MAGIC;
-  t->highest_donated_priority = -1;
   t->wait_for_lock = NULL;
   t->elem_list = NULL;
   sema_init(&t->timer_sema, 0);
@@ -665,6 +683,8 @@ thread_schedule_tail (struct thread *prev)
 
   /* Mark us as running. */
   cur->status = THREAD_RUNNING;
+  cur->elem_list = NULL;
+
 
   /* Start new time slice. */
   thread_ticks = 0;
@@ -738,31 +758,79 @@ bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *au
 /* Adds a thread t to the ready list in sorted order. Yields the current thread
    if it no longer has the highest priority. */
 static void add_to_ready_list(struct thread *t){
-  list_insert_ordered (&ready_list, &t->elem, cmp_priority, 0);
-  // print_ready_list();
+  list_insert_ordered (&ready_list, &t->elem, cmp_priority, NULL);
+  t->elem_list = &ready_list;
 }
 
-/* static void print_ready_list (void){
+static void print_ready_list (void){
   enum intr_level old_level;
 
   old_level = intr_disable();
   struct list_elem *e;
-  printf("Ready list: ");
+  PRINT ("Ready list: ");
   for (e = list_begin (&ready_list); e != list_end (&ready_list);
        e = list_next (e))
     {
       struct thread *t = list_entry (e, struct thread, elem);
-      printf ("%s ", t->name);
+      PRINT ("%s ", t->name);
     }
-  printf("\n");
+  PRINT ("\n");
   intr_set_level (old_level);
 
 }
-*/
+
 
 void yield_to_highest_thread(struct thread *t){
   if (get_priority(t) > get_priority(thread_current()) && !intr_context()){
-    // PRINT("Yielding %s to %s\n", thread_current()->name, t->name);
+    // printf("Yielding %s to %s\n", thread_current()->name, t->name);
     thread_yield();
   }
+}
+
+/* 
+   Donates priority to lock holders in the Wait For Graph. Must be called 
+   whenever priority of a thread changes. 
+*/
+void donate_priority (struct thread *donor){
+  struct lock *wait_lock = donor->wait_for_lock;
+  int max_donation_along_path = get_priority (donor); 
+  while (wait_lock != NULL && wait_lock->holder != NULL) 
+  {
+    struct thread *t = wait_lock->holder;
+    int highest_waiter_priority = 0;
+    if (!list_empty (&wait_lock->semaphore.waiters)){
+      struct thread *highest_waiter = list_entry (list_front (&wait_lock->semaphore.waiters), struct thread, elem);
+      highest_waiter_priority = get_priority(highest_waiter);
+    }
+    int old_priority = get_priority (t);
+
+    /* 
+       Highest donated priority is the highest of all effective priorities along the path to t
+       So its either highest waiter, or the propagated donation.
+    */
+    t->highest_donated_priority = MAX (max_donation_along_path, t->highest_donated_priority);
+    t->highest_donated_priority = MAX (highest_waiter_priority, t->highest_donated_priority);
+    max_donation_along_path = MAX (max_donation_along_path, get_priority (t));
+    /*
+      Resort the list that the thread is in
+    */
+    if (get_priority (t) != old_priority){
+      sort_thread_in_list (t);
+    }
+    wait_lock = t->wait_for_lock;
+  }
+}
+
+/* 
+  Reinserts the thread if its inside of a list.
+  Called whenever the thread's priority changes.
+  The thread can either be in the semaphore waiting list, ready list, 
+  or condition waiter list (*). 
+*/
+void sort_thread_in_list(struct thread *t){
+   if (t->elem_list != NULL){
+      PRINT ("Reinserting %s from list", t->name);
+      list_remove(&t->elem);
+      list_insert_ordered(t->elem_list, &t->elem, cmp_priority, NULL);
+    }
 }

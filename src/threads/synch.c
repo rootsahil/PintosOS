@@ -69,7 +69,8 @@ sema_down (struct semaphore *sema)
   old_level = intr_disable ();
   while (sema->value == 0) 
     {
-      list_insert_ordered(&sema->waiters, &thread_current()->elem, cmp_priority, 0);
+      list_insert_ordered(&sema->waiters, &thread_current()->elem, 
+                          cmp_priority, NULL);
       thread_current ()-> elem_list = &sema->waiters; 
       thread_block ();
     }
@@ -220,24 +221,12 @@ lock_acquire (struct lock *lock)
 
   /* We loop through the Wait-For graph until the current thread
      no longer is waiting for another */
-  struct lock *wait_lock = lock;
-  while (wait_lock != NULL && wait_lock->holder != NULL) 
-  {
-    struct thread *t = wait_lock->holder;
-    t->highest_donated_priority = MAX(get_priority(cur), t->highest_donated_priority);
-    // Resort the list that the thread is in
-    if (t->elem_list != NULL){
-      list_remove(&t->elem);
-      list_insert_ordered(t->elem_list, &t->elem, cmp_priority, 0);
-    }
-    wait_lock = t->wait_for_lock;
-  }
-  
   cur->wait_for_lock = lock;
+  donate_priority (cur);
   sema_down (&lock->semaphore);
   cur->wait_for_lock = NULL;
   lock->holder = cur;
-  list_push_front(&lock->holder->locks_acquired, &lock->elem);
+  list_push_front (&lock->holder->locks_acquired, &lock->elem);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -370,7 +359,7 @@ cond_wait (struct condition *cond, struct lock *lock)
   sema_init (&waiter.semaphore, 0);
   waiter.thread = thread_current();
   // list_push_back (&cond->waiters, &waiter.elem);
-  list_insert_ordered(&cond->waiters, &waiter.elem, cmp_cond_priority, 0);
+  list_insert_ordered(&cond->waiters, &waiter.elem, cmp_cond_priority, NULL);
   lock_release (lock);
   sema_down (&waiter.semaphore); // Puts the current thread to sleep, ie it waits 
   lock_acquire (lock); 

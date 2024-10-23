@@ -25,6 +25,7 @@ typedef int tid_t;
 #define PRI_MIN 0                       /* Lowest priority. */
 #define PRI_DEFAULT 31                  /* Default priority. */
 #define PRI_MAX 63                      /* Highest priority. */
+#define PRI_NO_DONATIONS -1             /* No priority donations */
 
 /* A kernel thread or user process.
 
@@ -101,7 +102,8 @@ struct thread
     struct list_elem elem;        /* List element. Either sema list or ready list */
     struct list *elem_list;       /* The list that elem is currently in */
     struct lock *wait_for_lock;  /* Lock that the thread is waiting to acquire. */
-                                    
+    struct semaphore read_write_priority_sema; /* Sema for priority and 
+                                          highest_donated priority*/                  
                                     
     struct list_elem sleep_elem;  /* List element pushed onto the sleeping list*/
 
@@ -164,5 +166,8 @@ int thread_get_nice (void);
 void thread_set_nice (int);
 int thread_get_recent_cpu (void);
 int thread_get_load_avg (void);
+void donate_priority (struct thread *donor);
+void sort_thread_in_list(struct thread *t);
 void calculate_load_avg (void);
+
 #endif /* threads/thread.h */
