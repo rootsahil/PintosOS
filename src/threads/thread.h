@@ -160,7 +160,7 @@ int get_priority (struct thread* t);
 void thread_set_priority (int);
 void thread_update_priority(struct thread *t, void *aux);
 bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *aux);
-void yield_to_highest_thread(struct thread *t);
+void yield_to_highest_thread (void);
 
 int thread_get_nice (void);
 void thread_set_nice (int);

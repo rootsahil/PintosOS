@@ -224,6 +224,8 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   // printf("Current thread: %s, cpu: %i", thread_current()->name, thread_current()->recent_cpu);
+  thread_tick ();
+
   enum intr_level old_level = intr_disable();
 
   ticks ++;
@@ -240,9 +242,10 @@ timer_interrupt (struct intr_frame *args UNUSED)
 
     if (timer_ticks() % TIME_SLICE == 0) {
       thread_foreach(&thread_update_priority, NULL);
+      list_sort (&ready_list, cmp_priority, NULL); // Sort all threads after updating priorities
     }
-
-    //potential probelm: not yielding after time slice
+    yield_to_highest_thread ();
+    
   }
 
 
@@ -258,7 +261,6 @@ timer_interrupt (struct intr_frame *args UNUSED)
       break;
     }
   }
-  thread_tick ();
   intr_set_level(old_level);
 
 

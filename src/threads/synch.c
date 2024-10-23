@@ -132,14 +132,8 @@ sema_up (struct semaphore *sema)
     
   sema->value++;
   intr_set_level (old_level);
-  
-  if (!list_empty(&ready_list)){ 
-    struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
-    /* If the current thread no longer has the strictly highest priority, 
-       we yield it. 
-     */
-    yield_to_highest_thread(t_front);
-  }
+
+  yield_to_highest_thread ();
 }
 
 static void sema_test_helper (void *sema_);
