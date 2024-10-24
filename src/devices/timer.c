@@ -34,6 +34,8 @@ static int64_t ticks;
    Initialized by timer_calibrate(). */
 static unsigned loops_per_tick;
 
+extern struct thread *idle_thread;
+
 static intr_handler_func timer_interrupt;
 static bool too_many_loops (unsigned loops);
 static void busy_wait (int64_t loops);
@@ -231,7 +233,9 @@ timer_interrupt (struct intr_frame *args UNUSED)
   ticks ++;
   if (thread_mlfqs){
 
-    thread_current()->recent_cpu = fp_add_int(thread_current()->recent_cpu, 1);
+    if (thread_current() != idle_thread) {
+      thread_current()->recent_cpu = fp_add_int(thread_current()->recent_cpu, 1);
+    }
 
     if (timer_ticks() % TIMER_FREQ == 0){
 
@@ -243,9 +247,25 @@ timer_interrupt (struct intr_frame *args UNUSED)
     if (timer_ticks() % TIME_SLICE == 0) {
       thread_foreach(&thread_update_priority, NULL);
       list_sort (&ready_list, cmp_priority, NULL); // Sort all threads after updating priorities
+
+      if (!list_empty(&ready_list)) { 
+        struct thread *t_front = list_entry(list_front(&ready_list), struct thread, elem);
+      /* 
+      If there is another thread with the same highest priority, 
+      we yield it to implement round robin scheduling. 
+      */
+        if (get_priority(t_front) == get_priority(thread_current())){
+          if (!intr_context()){
+            thread_yield ();
+          } else {
+            intr_yield_on_return ();
+          }
+        }
+      }
+    
     }
     yield_to_highest_thread ();
-    
+  
   }
 
 

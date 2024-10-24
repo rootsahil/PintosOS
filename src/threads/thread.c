@@ -34,7 +34,7 @@ struct list ready_list;
 static struct list all_list;
 
 /* Idle thread. */
-static struct thread *idle_thread;
+struct thread *idle_thread;
 
 /* Initial thread, the thread running init.c:main(). */
 static struct thread *initial_thread;
@@ -388,8 +388,9 @@ thread_set_priority (int new_priority)
   if (thread_mlfqs){
     return;
   }
-  struct thread *cur = thread_current();
+  
   enum intr_level old_level = intr_disable();
+  struct thread *cur = thread_current();
   int old_priority = get_priority(cur);
   cur->priority = new_priority;
 
@@ -402,12 +403,14 @@ thread_set_priority (int new_priority)
 int
 thread_get_priority (void) 
 {
-  // sema_down (&thread_current () -> read_write_priority_sema);
-  if (thread_mlfqs) {
-    return thread_current ()->priority;
-  }
+  enum intr_level old_level = intr_disable();
   int effective_priority = MAX (thread_current ()->priority, thread_current ()->highest_donated_priority);
-  // sema_up (&thread_current () -> read_write_priority_sema);
+
+  if (thread_mlfqs) {
+    effective_priority = thread_current ()->priority;
+  }
+
+  intr_set_level(old_level);
   return effective_priority;
 }
 int
@@ -415,11 +418,8 @@ get_priority (struct thread *t)
 {
 
   enum intr_level old_level = intr_disable();
-  // sema_down (&t->read_write_priority_sema);
 
   int effective_priority = MAX (t->priority, t->highest_donated_priority);
-  
-  // sema_up (&t->read_write_priority_sema);
 
   intr_set_level(old_level);
   return effective_priority;
@@ -430,6 +430,7 @@ get_priority (struct thread *t)
 void thread_update_priority(struct thread *t, void *aux) {
   if (t != idle_thread) {
     //calculate recent cpu from scratch 
+    enum intr_level old_level = intr_disable();
     int new_priority = fp_to_int_round_to_zero(fp_sub_int(int_to_fp(PRI_MAX) - (fp_div_int((t->recent_cpu), 4)), (2 * t -> nice)));
 
     if (new_priority > PRI_MAX) {
@@ -440,6 +441,7 @@ void thread_update_priority(struct thread *t, void *aux) {
     }
 
     t -> priority = new_priority;
+    intr_set_level(old_level);
 
   }
 }

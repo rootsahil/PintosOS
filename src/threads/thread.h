@@ -129,6 +129,7 @@ struct thread
 extern bool thread_mlfqs;
 extern struct list ready_list;
 extern int load_avg;
+extern struct thread *idle_thread;
 
 
 void thread_init (void);
