@@ -389,8 +389,11 @@ thread_set_priority (int new_priority)
     return;
   }
   struct thread *cur = thread_current();
+  enum intr_level old_level = intr_disable();
   int old_priority = get_priority(cur);
   cur->priority = new_priority;
+
+  intr_set_level(old_level);
 
   yield_to_highest_thread ();
 }
@@ -410,12 +413,15 @@ thread_get_priority (void)
 int
 get_priority (struct thread *t) 
 {
+
+  enum intr_level old_level = intr_disable();
   // sema_down (&t->read_write_priority_sema);
 
   int effective_priority = MAX (t->priority, t->highest_donated_priority);
   
   // sema_up (&t->read_write_priority_sema);
 
+  intr_set_level(old_level);
   return effective_priority;
 }
 
@@ -778,9 +784,13 @@ void yield_to_highest_thread (void){
 */
 void donate_priority (struct thread *donor){
   struct lock *wait_lock = donor->wait_for_lock;
-  int max_donation_along_path = get_priority (donor); 
+  int max_donation_along_path = get_priority (donor);
+
+  enum intr_level old_level;
+
   while (wait_lock != NULL && wait_lock->holder != NULL) 
   {
+      old_level = intr_disable();
     struct thread *t = wait_lock->holder;
     int highest_waiter_priority = 0;
     if (!list_empty (&wait_lock->semaphore.waiters)){
@@ -802,6 +812,7 @@ void donate_priority (struct thread *donor){
     if (get_priority (t) != old_priority){
       sort_thread_in_list (t);
     }
+      intr_set_level(old_level);
     wait_lock = t->wait_for_lock;
   }
 }
