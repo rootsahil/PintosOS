@@ -79,6 +79,8 @@ static tid_t allocate_tid (void);
 static void add_to_ready_list(struct thread *t);
 static void print_ready_list (void);
 
+static size_t ready_list_size = 0;
+
 
 //the global variable for the load average for BSD Scheduler
 
@@ -109,6 +111,7 @@ thread_init (void)
 	//Initilaiszing to 0 using fixed-point representaion
   load_avg = int_to_fp(0);
   // PRINT("Initial load average: %i\n", load_avg);
+  ready_list_size = 0;
 
   init_thread (initial_thread, "main", PRI_DEFAULT, 0, 0);
   initial_thread->status = THREAD_RUNNING;
@@ -140,7 +143,7 @@ size_t
 threads_ready (void)
 {
   enum intr_level old_level = intr_disable ();
-  size_t ready_thread_count = list_size (&ready_list);
+  size_t ready_thread_count = ready_list_size;
   intr_set_level (old_level);
   return ready_thread_count;
 }
@@ -459,7 +462,7 @@ thread_get_nice (void)
 
 void calculate_load_avg(void) {
 
-  int size_of_ready_list = list_size(&ready_list);
+  int size_of_ready_list = ready_list_size;
 
   if (thread_current() != idle_thread) {
 	    size_of_ready_list++;
@@ -622,8 +625,11 @@ next_thread_to_run (void)
 {
   if (list_empty (&ready_list))
     return idle_thread;
-  else
-    return list_entry (list_pop_front (&ready_list), struct thread, elem);
+  else {
+      ready_list_size--;
+      return list_entry(list_pop_front(&ready_list),
+      struct thread, elem);
+  }
 }
 
 /* Completes a thread switch by activating the new thread's page
@@ -728,6 +734,7 @@ bool cmp_priority(const struct list_elem *a, const struct list_elem *b, void *au
 static void add_to_ready_list(struct thread *t){
   list_insert_ordered (&ready_list, &t->elem, cmp_priority, NULL);
   t->elem_list = &ready_list;
+  ready_list_size++;
 }
 
 static void print_ready_list (void){
