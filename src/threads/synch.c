@@ -301,9 +301,9 @@ struct semaphore_elem
   {
     struct list_elem elem;              /* List element. */
     struct semaphore semaphore;         /* This semaphore. */
-    struct thread *thread;                   /* The thread that will be waited, this is to make comparisons*/
+    struct thread *thread;              /* The thread that will be waited, this is to make comparisons*/
   };
-static bool cmp_cond_priority(const struct list_elem *a, const struct list_elem *b, void *aux UNUSED){
+bool cmp_cond_priority(const struct list_elem *a, const struct list_elem *b, void *aux UNUSED){
   struct thread *t_a = list_entry(a, struct semaphore_elem, elem)->thread;
   struct thread *t_b = list_entry(b, struct semaphore_elem, elem)->thread;
   return get_priority(t_a) > get_priority(t_b);
@@ -353,6 +353,7 @@ cond_wait (struct condition *cond, struct lock *lock)
   sema_init (&waiter.semaphore, 0);
   waiter.thread = thread_current();
   // list_push_back (&cond->waiters, &waiter.elem);
+  thread_current()-> cond_list = &cond->waiters; 
   list_insert_ordered(&cond->waiters, &waiter.elem, cmp_cond_priority, NULL);
   lock_release (lock);
   sema_down (&waiter.semaphore); // Puts the current thread to sleep, ie it waits 
@@ -374,9 +375,12 @@ cond_signal (struct condition *cond, struct lock *lock UNUSED)
   ASSERT (!intr_context ());
   ASSERT (lock_held_by_current_thread (lock));
 
-  if (!list_empty (&cond->waiters)) 
-    sema_up (&list_entry (list_pop_front (&cond->waiters),
-                          struct semaphore_elem, elem)->semaphore);
+  if (!list_empty (&cond->waiters)){
+    struct semaphore_elem *s = list_entry (list_pop_front (&cond->waiters),
+                          struct semaphore_elem, elem);
+    s->thread->cond_list = NULL;
+    sema_up(&s->semaphore);
+  }
 
   // Wakes up the waiter.
 }

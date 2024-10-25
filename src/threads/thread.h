@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <threads/synch.h>
 #include <utils.h>
+#include <fixed-point.h>
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -101,16 +102,14 @@ struct thread
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;        /* List element. Either sema list or ready list */
     struct list *elem_list;       /* The list that elem is currently in */
-    struct lock *wait_for_lock;  /* Lock that the thread is waiting to acquire. */
-    struct semaphore read_write_priority_sema; /* Sema for priority and 
-                                          highest_donated priority*/                  
-                                    
+    struct lock *wait_for_lock;  /* Lock that the thread is waiting to acquire. */                                    
     struct list_elem sleep_elem;  /* List element pushed onto the sleeping list*/
-
+    struct list *cond_list;      /* The cond waiter list that the thread is in*/
+    struct list_elem *cond_elem; /* The semaphore elem that is in the cond watier list*/
    /* BSD Scheduler */
 
    int nice;
-   int recent_cpu; 
+   fixed_point_t recent_cpu; 
 
 
 

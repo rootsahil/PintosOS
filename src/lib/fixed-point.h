@@ -7,30 +7,30 @@
 #define FIXED_POINT_H
 
 #define F (1 << 14)
-
+typedef int fixed_point_t; // Used to represent fixed points
 //Convert integer to fixed point
 
-int int_to_fp(int n);
+fixed_point_t int_to_fp(int n);
 
-int fp_to_int_round_to_zero(int x);
+int fp_to_int_round_to_zero(fixed_point_t x);
 
-int fp_to_int_nearest(int x);
+int fp_to_int_nearest(fixed_point_t x);
 
-int fp_add(int x, int y);
+fixed_point_t fp_add(fixed_point_t x, fixed_point_t y);
 
-int fp_sub(int x, int y);
+fixed_point_t fp_sub(fixed_point_t x, fixed_point_t y);
 
-int fp_add_int(int x, int n);
+fixed_point_t fp_add_int(fixed_point_t x, int n);
 
-int fp_sub_int(int x, int n);
+fixed_point_t fp_sub_int(fixed_point_t x, int n);
 
-int fp_mul(int x, int y);
+fixed_point_t fp_mul(fixed_point_t x, fixed_point_t y);
 
-int fp_mul_int(int x, int n);
+fixed_point_t fp_mul_int(fixed_point_t x, int n);
 
-int fp_div(int x, int y);
+fixed_point_t fp_div(fixed_point_t x, fixed_point_t y);
 
-int fp_div_int(int x, int n);
+fixed_point_t fp_div_int(fixed_point_t x, int n);
 
 
 #endif //FIXED_POINT_H

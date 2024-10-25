@@ -26,7 +26,6 @@
 
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
-static struct lock lock_ready_list;
 struct list ready_list;
 
 /* List of all processes.  Processes are added to this list
@@ -63,7 +62,7 @@ static unsigned thread_ticks;   /* # of timer ticks since last yield. */
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "-mlfqs". */
 bool thread_mlfqs;
-int load_avg;
+fixed_point_t load_avg;
 
 static void kernel_thread (thread_func *, void *aux);
 
@@ -105,7 +104,6 @@ thread_init (void)
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);  
-  lock_init (&lock_ready_list);
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
 	//Initilaiszing to 0 using fixed-point representaion
@@ -385,13 +383,13 @@ thread_foreach (thread_action_func *func, void *aux)
 void
 thread_set_priority (int new_priority) 
 {
+  // Does nothing if mlfqs scheduling.
   if (thread_mlfqs){
     return;
   }
   
   enum intr_level old_level = intr_disable();
   struct thread *cur = thread_current();
-  int old_priority = get_priority(cur);
   cur->priority = new_priority;
 
   intr_set_level(old_level);
@@ -427,7 +425,7 @@ get_priority (struct thread *t)
 
 //updating thread priority
 
-void thread_update_priority(struct thread *t, void *aux) {
+void thread_update_priority(struct thread *t, void *aux UNUSED) {
   if (t != idle_thread) {
     //calculate recent cpu from scratch 
     enum intr_level old_level = intr_disable();
@@ -478,8 +476,8 @@ void calculate_load_avg(void) {
     size_of_ready_list = 0; // idle thread running indicates no ready threads.
   }
 
-	int first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
-	int second_part = fp_div_int(int_to_fp(size_of_ready_list), 60);
+	fixed_point_t first_part  = fp_div_int(fp_mul_int(load_avg, 59), 60);
+	fixed_point_t second_part = fp_div_int(int_to_fp(size_of_ready_list), 60);
 
 	load_avg = fp_add(first_part, second_part);
 
@@ -600,7 +598,8 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   }
   t->highest_donated_priority = PRI_NO_DONATIONS;
   list_init(&t->locks_acquired);
-  sema_init(&t->read_write_priority_sema, 1);
+  t->cond_list = NULL;
+  t->cond_elem = NULL;
   t->magic = THREAD_MAGIC;
   t->wait_for_lock = NULL;
   t->elem_list = NULL;
@@ -785,14 +784,15 @@ void yield_to_highest_thread (void){
    whenever priority of a thread changes. 
 */
 void donate_priority (struct thread *donor){
+  enum intr_level old_level;
+  old_level = intr_disable();
   struct lock *wait_lock = donor->wait_for_lock;
   int max_donation_along_path = get_priority (donor);
 
-  enum intr_level old_level;
+
 
   while (wait_lock != NULL && wait_lock->holder != NULL) 
   {
-      old_level = intr_disable();
     struct thread *t = wait_lock->holder;
     int highest_waiter_priority = 0;
     if (!list_empty (&wait_lock->semaphore.waiters)){
@@ -814,9 +814,9 @@ void donate_priority (struct thread *donor){
     if (get_priority (t) != old_priority){
       sort_thread_in_list (t);
     }
-      intr_set_level(old_level);
     wait_lock = t->wait_for_lock;
   }
+  intr_set_level(old_level);
 }
 
 /* 
@@ -827,8 +827,11 @@ void donate_priority (struct thread *donor){
 */
 void sort_thread_in_list(struct thread *t){
    if (t->elem_list != NULL){
-      PRINT ("Reinserting %s from list", t->name);
       list_remove(&t->elem);
       list_insert_ordered(t->elem_list, &t->elem, cmp_priority, NULL);
+    }
+    if (t->cond_list != NULL){
+      list_remove(t->cond_elem);
+      list_insert_ordered(t->cond_list, t->cond_elem, cmp_cond_priority, NULL);
     }
 }

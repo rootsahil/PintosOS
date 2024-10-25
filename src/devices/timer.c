@@ -212,9 +212,9 @@ timer_print_stats (void)
 }
 
 static void calc_recent_cpu(struct thread *t, void *aux UNUSED){
-  int first_part = fp_mul_int(load_avg, 2);
-  int second_part = fp_div(first_part, fp_add_int(first_part, 1));
-  int result = fp_add_int(fp_mul(second_part, t->recent_cpu), t->nice);
+  fixed_point_t first_part = fp_mul_int(load_avg, 2);
+  fixed_point_t second_part = fp_div(first_part, fp_add_int(first_part, 1));
+  fixed_point_t result = fp_add_int(fp_mul(second_part, t->recent_cpu), t->nice);
   // printf("first part: %i", first_part);
   // printf("second part: %i", second_part);
 	t->recent_cpu = result;
