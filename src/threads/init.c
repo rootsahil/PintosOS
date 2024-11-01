@@ -1,3 +1,5 @@
+#define USERPROG
+#define FILESYS
 #include "threads/init.h"
 #include <console.h>
 #include <debug.h>
@@ -22,6 +24,7 @@
 #include "threads/palloc.h"
 #include "threads/pte.h"
 #include "threads/thread.h"
+
 #ifdef USERPROG
 #include "userprog/process.h"
 #include "userprog/exception.h"

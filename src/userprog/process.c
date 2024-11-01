@@ -30,36 +30,112 @@ process_execute (const char *file_name)
 {
   char *fn_copy;
   tid_t tid;
-
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
-  fn_copy = palloc_get_page (0);
+  fn_copy = palloc_get_page (PAL_USER | PAL_ZERO);
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
 
-  /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create (file_name, PRI_DEFAULT, start_process, fn_copy);
+  char *save_ptr;
+  char *program_name = strtok_r(file_name, " ", &save_ptr);  // UTA: can i modify the original string?
+  /* Create a new thread to execute FILE_NAME. 
+    Start process will call strtok_r to obtain each space-separated word
+    This will modify the string in place, ie fn_copy 
+  */
+  tid = thread_create (program_name, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy); 
   return tid;
 }
 
 /* A thread function that loads a user process and starts it
-   running. */
+   running. 
+   Parses arguments from file_name_
+   PRE: file_name_ is a pointer to an allocated page. 
+*/
 static void
 start_process (void *file_name_)
 {
+  // file_name_ is a pointer to a page
+  void *end_of_page = file_name_ + PGSIZE;
   char *file_name = file_name_;
   struct intr_frame if_;
   bool success;
 
   /* Initialize interrupt frame and load executable. */
+  // Parse the program name
+  char *save_ptr;
+  char *program_name = strtok_r(file_name, " ", &save_ptr);
   memset (&if_, 0, sizeof if_);
   if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
-  success = load (file_name, &if_.eip, &if_.esp);
+
+  // Load also allocates a page for the stack. 
+  success = load (program_name, &if_.eip, &if_.esp);
+  // Parse arguments and push to stack. Stack should be allocated a page by now.
+  char *esp = &if_.esp; // Use char for 1 byte pointer arithmetic
+  hex_dump(0, esp - 60, 60, true);
+
+  int len = strlen(program_name) + 1;
+  int total_length = len;
+  int argc = 0;
+  char **arg_pointers = (char **) (end_of_page); // Use end of page to store the arguments 
+  esp -= len;
+  strlcpy(esp, program_name, len); 
+  arg_pointers--;
+  *arg_pointers = esp;
+  argc++;
+  char *token = strtok_r (NULL, " ", &save_ptr);
+
+  // fn_copy = [filename .... ]
+  for (; token != NULL; token = strtok_r (NULL, " ", &save_ptr))
+    {
+      // push the tokens onto the stack;      
+      int len = strlen(token) + 1;
+      total_length += len;
+      esp -= len;
+      strlcpy(esp, token, len); 
+      arg_pointers--;
+      *arg_pointers = esp;
+      argc++;
+      printf ("'%s'\n", token);
+    }
+
+  /* 
+    Word-align to nearest 4 bytes
+    Add 1 to padding to include the sentinel 
+  */ 
+  int padding = 4 - total_length % 4;
+  esp -= (padding + 1);
+  memset(esp, 0, padding + 1);
+  
+  /*
+    Push addresses of each argument in reverse order
+    arg_pointers [start of page  .. argv[argc] ... argv[1] ,argv[0] , end of page]
+    arg_pointers ends at argv[argc]
+  */
+  for (int i = 0; i < argc; i++) {
+    esp -= sizeof(char *);
+    *(char **)esp = *(arg_pointers + i);
+  }
+
+  /* Push pointer to the start of arg_pointers in the stack */
+  esp -= sizeof(char*);
+  *esp = esp + sizeof(void *);
+
+  /* Push argc */
+  esp -= sizeof(int);
+  *esp = argc;
+
+  /* push fake return address*/
+  esp -= sizeof(void *);
+  *esp = NULL;
+
+  hex_dump(0, esp, 60, true);
+  if_.esp = esp;
+
 
   /* If load failed, quit. */
   palloc_free_page (file_name);
@@ -73,6 +149,7 @@ start_process (void *file_name_)
      we just point the stack pointer (%esp) to our stack frame
      and jump to it. */
   asm volatile ("movl %0, %%esp; jmp intr_exit" : : "g" (&if_) : "memory");
+
   NOT_REACHED ();
 }
 
@@ -84,10 +161,14 @@ start_process (void *file_name_)
  * returns -1 immediately, without waiting.
  * 
  * This function will be implemented in task 2.
- * For now, it does nothing. */
+ * For now, it does nothing.
+ * TODO:Currently loops forever */
 int
 process_wait (tid_t child_tid UNUSED) 
 {
+  while (true){
+
+  }
   return -1;
 }
 
@@ -204,7 +285,9 @@ static bool load_segment (struct file *file, off_t ofs, uint8_t *upage,
 /* Loads an ELF executable from FILE_NAME into the current thread.
    Stores the executable's entry point into *EIP
    and its initial stack pointer into *ESP.
-   Returns true if successful, false otherwise. */
+   Returns true if successful, false otherwise. 
+   Also sets up the stack by allocating a page for it. 
+   */
 bool
 load (const char *file_name, void (**eip) (void), void **esp) 
 {
@@ -450,8 +533,11 @@ setup_stack (void **esp)
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
-      if (success)
+      if (success){
         *esp = PHYS_BASE;
+        printf("PHYS BASE: %p\n", PHYS_BASE);
+        printf("ESP set to: %p\n", *esp);
+      }
       else
         palloc_free_page (kpage);
     }

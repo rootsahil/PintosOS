@@ -1,4 +1,6 @@
 // #define DEBUG
+#define USERPROG
+
 #include "threads/thread.h"
 #include <debug.h>
 #include <stddef.h>
