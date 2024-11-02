@@ -15,6 +15,33 @@ syscall_init (void)
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  printf ("system call!\n");
-  thread_exit ();
+  int syscall_number = *((int*)f->esp);
+  
+  switch(syscall_number){
+    case SYS_EXIT:{
+      int status = *((int*)f->esp + 1);
+      sys_exit(status);
+      break;
+    }
+    case SYS_WRITE:{
+      int fd = *((int*)f->esp + 2);
+      const void *buffer = *((void**)f->esp + 2);
+      unsigned size = *((unsigned*)f->esp + 3);
+      f->eax = sys_write(fd, buffer, size);
+      break;
+    }
+    default: 
+      printf("Unimplemented system call!\n");
+      thread_exit();
+    
+  }
+}
+
+static int sys_write(int fd, const void *buffer, unsigned size){
+  if (fd==1){
+    putbuf(buffer, size);
+    return size;
+  }
+  return -1;
+
 }
