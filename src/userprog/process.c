@@ -75,9 +75,9 @@ start_process (void *file_name_)
   // Load also allocates a page for the stack. 
   success = load (program_name, &if_.eip, &if_.esp);
   // Parse arguments and push to stack. Stack should be allocated a page by now.
-  char *esp = &if_.esp; // Use char for 1 byte pointer arithmetic
-  hex_dump(0, esp - 60, 60, true);
-
+  void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
+  printf("ESP: %p\n", esp);
+  hex_dump(esp, esp, PHYS_BASE - esp, true);
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
@@ -105,12 +105,14 @@ start_process (void *file_name_)
 
   /* 
     Word-align to nearest 4 bytes
-    Add 1 to padding to include the sentinel 
   */ 
   int padding = 4 - total_length % 4;
-  esp -= (padding + 1);
-  memset(esp, 0, padding + 1);
+  esp -= (padding);
+  memset(esp, 0, padding);
   
+  /* Add sentinel */
+  esp -= sizeof(char*);
+  *(char*) esp = 0;
   /*
     Push addresses of each argument in reverse order
     arg_pointers [start of page  .. argv[argc] ... argv[1] ,argv[0] , end of page]
@@ -123,17 +125,17 @@ start_process (void *file_name_)
 
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
-  *esp = esp + sizeof(void *);
+  *(char**)esp = (char*)esp + 1;
 
   /* Push argc */
   esp -= sizeof(int);
-  *esp = argc;
+  *(int *)esp = argc;
 
   /* push fake return address*/
   esp -= sizeof(void *);
-  *esp = NULL;
+  *(uint32_t *)esp = 0; 
 
-  hex_dump(0, esp, 60, true);
+  hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
 
