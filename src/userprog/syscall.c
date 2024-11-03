@@ -7,11 +7,6 @@
 #define MAX_CONSOLE_WRITE_SIZE 512 
 
 static void syscall_handler (struct intr_frame *);
-<<<<<<< HEAD
-static int sys_write(int fd, const void *buffer, unsigned size);
-static void sys_exit(int status);
-void
-=======
 
 static void sys_halt(void);
 
@@ -39,7 +34,6 @@ static unsigned sys_tell(int fd);
 
 static void sys_close(int fd);
 
->>>>>>> a71adef8555d10801ad6a48672c9fb82a6550305
 syscall_init (void) 
 {
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
@@ -74,7 +68,7 @@ syscall_handler (struct intr_frame *f UNUSED)
 static void sys_exit(int status) {
 
   thread_current()->exit_status = status;
-  process_exit(); 
+  thread_exit(); 
 
 }
 
@@ -104,4 +98,20 @@ static int sys_write(int fd, const void *buffer, unsigned size){
 
   return -1;
 
+}
+
+/*checks if memory can be accessed, if not, 
+terminates current process and frees its resources*/
+bool safe_access(void *pointer){
+  if (pointer != NULL) { //not a null pointer
+    if (is_user_vaddr(pointer)){ //is a user virtual address (not kernel)
+      if (pagedir_get_page(active_pd(), pointer) != NULL){ //points to mapped virtual memory
+        return true;
+      }
+    }
+  }
+  thread_exit(); 
+  //thread_exit will release all locks, and then calls 
+  //process_exit, which frees the page
+  return false;
 }
