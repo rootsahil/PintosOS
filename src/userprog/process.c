@@ -76,7 +76,6 @@ start_process (void *file_name_)
   success = load (program_name, &if_.eip, &if_.esp);
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
-  printf("ESP: %p\n", esp);
   hex_dump(esp, esp, PHYS_BASE - esp, true);
   int len = strlen(program_name) + 1;
   int total_length = len;
@@ -100,7 +99,6 @@ start_process (void *file_name_)
       arg_pointers--;
       *arg_pointers = esp;
       argc++;
-      printf ("'%s'\n", token);
     }
 
   /* 
@@ -125,7 +123,7 @@ start_process (void *file_name_)
 
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
-  *(char**)esp = (char*)esp + 1;
+  *(char**)esp = esp + sizeof(char*);
 
   /* Push argc */
   esp -= sizeof(int);
