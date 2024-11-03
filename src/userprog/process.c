@@ -125,7 +125,7 @@ start_process (void *file_name_)
 
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
-  *(char**)esp = (char*)esp + 1;
+  *(char**)esp = esp + sizeof(char *);
 
   /* Push argc */
   esp -= sizeof(int);
@@ -180,6 +180,8 @@ process_exit (void)
 {
   struct thread *cur = thread_current ();
   uint32_t *pd;
+
+  printf("%s: exit(%d)\n", cur->name, cur->exit_status);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
