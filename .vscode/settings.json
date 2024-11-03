@@ -12,5 +12,9 @@
         "synch.h": "c",
         "thread.h": "c",
         "process.h": "c"
-    }
+    },
+    "C_Cpp.default.defines": [
+		"USERPROG"
+		// "VM", // uncomment this line when you start Task 3
+	]
 }
