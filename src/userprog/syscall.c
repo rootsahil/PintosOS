@@ -3,8 +3,11 @@
 #include <stdio.h>
 #include <syscall-nr.h>
 #include "threads/interrupt.h"
-#include "threads/thread.h"
 #include "devices/shutdown.h"
+#include "userprog/pagedir.h"
+#include "threads/vaddr.h"
+#include "threads/thread.h"
+#include "lib/user/syscall.h"
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
 
@@ -240,4 +243,20 @@ static void sys_close(int fd){
   // null-check assertion done by file_close()
 
   return file_close(fd); 
+}
+
+/*checks if memory can be accessed, if not, 
+terminates current process and frees its resources*/
+bool safe_access(void *pointer){
+  if (pointer != NULL) { //not a null pointer
+    if (is_user_vaddr(pointer)){ //is a user virtual address (not kernel)
+      if (pagedir_get_page(thread_current()->pagedir, pointer) != NULL){ //points to mapped virtual memory
+        return true;
+      }
+    }
+  }
+  thread_exit(); 
+  //thread_exit will release all locks, and then calls 
+  //process_exit, which frees the page
+  return false;
 }
