@@ -1,12 +1,12 @@
 #ifndef THREADS_THREAD_H
 #define THREADS_THREAD_H
-#define USERPROG
 #include <debug.h>
 #include <list.h>
 #include <stdint.h>
 #include <threads/synch.h>
 #include <utils.h>
 #include <fixed-point.h>
+#define MAX_FILES 64
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -111,11 +111,14 @@ struct thread
    int nice;
    fixed_point_t recent_cpu; 
 
-   
-
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
+    int exit_status;    
+    bool is_loaded; 
+    struct file *fd_table[MAX_FILES]; // UTA: is there a fixed size for fd tables? or do is a dynamically sized array?   
+    int next_fd; 
+
 #endif
 
     /* Owned by thread.c. */

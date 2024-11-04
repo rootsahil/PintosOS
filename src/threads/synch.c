@@ -129,11 +129,12 @@ sema_up (struct semaphore *sema)
     t->elem_list = NULL;
     thread_unblock (t);
   } 
-    
+
   sema->value++;
   intr_set_level (old_level);
 
   yield_to_highest_thread ();
+
 }
 
 static void sema_test_helper (void *sema_);

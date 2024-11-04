@@ -11,7 +11,10 @@
         "debug.h": "c",
         "synch.h": "c",
         "thread.h": "c",
-        "process.h": "c"
+        "process.h": "c",
+        "*.tcc": "c",
+        "ostream": "c",
+        "shutdown.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

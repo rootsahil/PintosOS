@@ -24,7 +24,10 @@ static bool load (const char *cmdline, void (**eip) (void), void **esp);
 /* Starts a new thread running a user program loaded from
    FILENAME.  The new thread may be scheduled (and may even exit)
    before process_execute() returns.  Returns the new process's
-   thread id, or TID_ERROR if the thread cannot be created. */
+   thread id, or TID_ERROR if the thread cannot be created. 
+
+   Will return once the program ELF is loaded. 
+   */
 tid_t
 process_execute (const char *file_name) 
 {
@@ -33,12 +36,17 @@ process_execute (const char *file_name)
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
   fn_copy = palloc_get_page (PAL_USER | PAL_ZERO);
+  struct semaphore load_sema; 
+  sema_init(&load_sema, 0);
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
+  printf("sema %x\n", &load_sema);
 
+  *(struct semaphore**)(fn_copy + PGSIZE - sizeof(struct semaphore*)) = &load_sema; // Store the load semaphore on the page
   char *save_ptr;
   char *program_name = strtok_r(file_name, " ", &save_ptr);  // UTA: can i modify the original string?
+
   /* Create a new thread to execute FILE_NAME. 
     Start process will call strtok_r to obtain each space-separated word
     This will modify the string in place, ie fn_copy 
@@ -46,6 +54,11 @@ process_execute (const char *file_name)
   tid = thread_create (program_name, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy); 
+  else 
+  /* Wait until the thread has loaded the process's ELF */
+    sema_down(&load_sema);
+  if (!thread_current()->is_loaded)
+    return TID_ERROR;
   return tid;
 }
 
@@ -58,7 +71,8 @@ static void
 start_process (void *file_name_)
 {
   // file_name_ is a pointer to a page
-  void *end_of_page = file_name_ + PGSIZE;
+  void *end_of_page = file_name_ + PGSIZE - sizeof(struct semaphore*);
+  struct semaphore *load_sema = *(struct semaphore **) end_of_page; 
   char *file_name = file_name_;
   struct intr_frame if_;
   bool success;
@@ -72,8 +86,15 @@ start_process (void *file_name_)
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
 
-  // Load also allocates a page for the stack. 
+  /* Load also allocates a page for the stack . 
+     Wakes load_sema up to indicate that the program has attempted loading.
+  */
   success = load (program_name, &if_.eip, &if_.esp);
+  thread_current()->is_loaded = success;
+  printf("sema %x\n", load_sema);
+  sema_up(load_sema);
+  printf("sema \n");
+
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
   hex_dump(esp, esp, PHYS_BASE - esp, true);
@@ -123,7 +144,7 @@ start_process (void *file_name_)
 
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
-  *(char**)esp = esp + sizeof(char*);
+  *(char**)esp = esp + sizeof(char *);
 
   /* Push argc */
   esp -= sizeof(int);
@@ -137,8 +158,8 @@ start_process (void *file_name_)
   if_.esp = esp;
 
 
-  /* If load failed, quit. */
   palloc_free_page (file_name);
+  /* If load failed, quit. */
   if (!success) 
     thread_exit ();
 
@@ -178,6 +199,8 @@ process_exit (void)
 {
   struct thread *cur = thread_current ();
   uint32_t *pd;
+
+  printf("%s: exit(%d)\n", cur->name, cur->exit_status);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -562,4 +585,37 @@ install_page (void *upage, void *kpage, bool writable)
      address, then map our page there. */
   return (pagedir_get_page (t->pagedir, upage) == NULL
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
+}
+
+struct file *get_file_from_fd_table(int fd) {
+
+  struct thread *curr = thread_current();
+
+  if (fd < 2 || fd >= curr -> next_fd) {
+    return NULL; 
+  }
+
+  return curr -> fd_table[fd];
+
+}
+
+int process_add_file_to_fd_table(struct file *f) {
+
+  struct thread *curr = thread_current();
+
+  if (curr -> next_fd >= MAX_FILES) {
+    return -1;
+  }
+
+  int fd = curr -> next_fd;
+  curr -> fd_table[fd] = f;
+  curr -> next_fd++; 
+  return fd;
+
+}
+
+void process_remove_file_from_fd_table(struct file *f) {
+
+  //tobeimplemented
+
 }

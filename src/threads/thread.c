@@ -608,6 +608,12 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   sema_init(&t->timer_sema, 0);
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
+  t->next_fd = 2;
+  t->is_loaded = false;
+  memset(t->fd_table,0,MAX_FILES);
+  
+
+
   intr_set_level (old_level);
 }
 
