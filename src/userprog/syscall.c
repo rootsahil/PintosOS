@@ -1,8 +1,11 @@
 #include "userprog/syscall.h"
-#include <stdio.h>
-#include <syscall-nr.h>
+#include "userprog/pagedir.h"
+#include "threads/vaddr.h"
 #include "threads/interrupt.h"
 #include "threads/thread.h"
+#include "lib/user/syscall.h"
+#include <stdio.h>
+#include <syscall-nr.h>
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
 
@@ -105,7 +108,7 @@ terminates current process and frees its resources*/
 bool safe_access(void *pointer){
   if (pointer != NULL) { //not a null pointer
     if (is_user_vaddr(pointer)){ //is a user virtual address (not kernel)
-      if (pagedir_get_page(active_pd(), pointer) != NULL){ //points to mapped virtual memory
+      if (pagedir_get_page(thread_current()->pagedir, pointer) != NULL){ //points to mapped virtual memory
         return true;
       }
     }

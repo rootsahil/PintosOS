@@ -123,11 +123,7 @@ start_process (void *file_name_)
 
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
-<<<<<<< HEAD
   *(char**)esp = esp + sizeof(char *);
-=======
-  *(char**)esp = esp + sizeof(char*);
->>>>>>> a71adef8555d10801ad6a48672c9fb82a6550305
 
   /* Push argc */
   esp -= sizeof(int);
