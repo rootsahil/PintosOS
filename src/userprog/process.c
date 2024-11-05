@@ -63,6 +63,10 @@ process_execute (const char *file_name)
     sema_down(&load_sema);
   if (!thread_current()->is_loaded)
     return TID_ERROR;
+
+  // TODO: add the new child's tid to children list 
+  // TODO: function to map tid to a thread? 
+
   return tid;
 }
 
@@ -189,10 +193,25 @@ start_process (void *file_name_)
  * For now, it does nothing.
  * TODO:Currently loops forever */
 int
-process_wait (tid_t child_tid UNUSED) 
+process_wait (tid_t child_tid) 
 {
-  while (true){
+  // TODO: synchronisation using sempahore? 
+  struct thread *parentThread = thread_current();
+  struct list* all_list_ptr = all_list_get(); 
+  bool valid_tid = false;
 
+  // Checking that TID is valid 
+  for (struct list_elem *i = list_begin (all_list_ptr); i != list_end (all_list_ptr); i = list_next (i)) {
+    struct thread * t = list_entry (i, struct thread, elem);
+
+    if (child_tid == t->tid) {
+      valid_tid = true;
+      break;
+    } 
+  }
+  
+  if (valid_tid == false) {
+    return -1; 
   }
   return -1;
 }
@@ -589,37 +608,4 @@ install_page (void *upage, void *kpage, bool writable)
      address, then map our page there. */
   return (pagedir_get_page (t->pagedir, upage) == NULL
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
-}
-
-struct file *get_file_from_fd_table(int fd) {
-
-  struct thread *curr = thread_current();
-
-  if (fd < 2 || fd >= curr -> next_fd) {
-    return NULL; 
-  }
-
-  return curr -> fd_table[fd];
-
-}
-
-int process_add_file_to_fd_table(struct file *f) {
-
-  struct thread *curr = thread_current();
-
-  if (curr -> next_fd >= MAX_FILES) {
-    return -1;
-  }
-
-  int fd = curr -> next_fd;
-  curr -> fd_table[fd] = f;
-  curr -> next_fd++; 
-  return fd;
-
-}
-
-void process_remove_file_from_fd_table(struct file *f) {
-
-  //tobeimplemented
-
 }

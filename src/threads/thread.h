@@ -122,6 +122,9 @@ struct thread
     bool is_loaded; 
     struct hash fd_table; /* Maps fd to file*/
     int next_fd; 
+    struct list *child_list; //list to keep track of children
+    struct list_elem *child_elem;
+    bool terminated_by_kernel; //for process_wait
 
 #endif
 

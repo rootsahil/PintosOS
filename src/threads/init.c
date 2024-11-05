@@ -106,7 +106,6 @@ main (void)
   paging_init ();
 
   /* Initialise thread table */
-  hash_init(&tid_to_thread, )
   /* Segmentation. */
 #ifdef USERPROG
   tss_init ();

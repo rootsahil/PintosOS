@@ -78,6 +78,10 @@ kill (struct intr_frame *f)
      
   /* The interrupt frame's code segment value tells us where the
      exception originated. */
+   enum intr_level old_level = intr_disable();
+   thread_current()->terminated_by_kernel = true;
+   intr_set_level(old_level);
+   
   switch (f->cs)
     {
     case SEL_UCSEG:

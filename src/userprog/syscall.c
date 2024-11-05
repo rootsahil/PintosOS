@@ -15,6 +15,9 @@
 #define INITIAL_FD_SIZE 2
 
 static unsigned file_hash_func (const struct hash_elem *e, void *aux);
+static unsigned file_less_func (const struct hash_elem *a, 
+                                const struct hash_elem *b,
+                                void *aux);
 static struct file* get_file(int fd);
 static void syscall_handler (struct intr_frame *);
 static void sys_halt(void);
@@ -88,6 +91,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_EXIT:{
 
       void *args[1];
+      printf("Exiting\n");
 
       if (get_arguments(f, args, 1)) {
         int status = (int)(uintptr_t) args[0];
@@ -97,14 +101,19 @@ syscall_handler (struct intr_frame *f UNUSED)
       break;
     }
     case SYS_WRITE:{
+      printf("Writing\n");
 
       void *args[3];
 
       if (get_arguments(f, args, 3)) {
+          printf("got args\n");
+
           int fd = (int)(uintptr_t) args[0];
           const void *buffer = (const void *) args[1];
           unsigned size = (unsigned)(uintptr_t) args[2]; 
           f->eax = sys_write(fd, buffer, size);
+          printf("wrote\n");
+
       }
       
       break;
@@ -146,6 +155,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
   //TODO - further fds
   struct file* file = get_file(fd);
   int bytes_written = file_write(file);
+
   return bytes_written;  
 }
 
