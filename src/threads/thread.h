@@ -118,13 +118,12 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
-    int exit_status;    
-    bool is_loaded; 
     struct hash fd_table; /* Maps fd to file*/
     int next_fd; 
     struct list *child_list; //list to keep track of children
     struct list_elem *child_elem;
     bool terminated_by_kernel; //for process_wait
+   
 
 #endif
 

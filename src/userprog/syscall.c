@@ -59,8 +59,7 @@ syscall_init (void)
 static bool get_arguments(struct intr_frame *f, void **args, int n) {
   
   for (int i = 0; i < n; i++) {
-    *((const void**)f->esp + 2);
-    void *arg_ptr = (void *) ((uint8_t *) f->esp + (i+1));
+    void *arg_ptr = (void *) ((char *) f->esp + 4 * (i+1));
 
     //CHECK IF ARG_PTR IS VALID - IMPLEMENT LATER TODO
     if (!safe_access(arg_ptr))
@@ -78,7 +77,6 @@ static bool get_arguments(struct intr_frame *f, void **args, int n) {
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  printf("System call\n");
   int syscall_number = *((int*)f->esp);
   
   switch(syscall_number){
@@ -91,7 +89,6 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_EXIT:{
 
       void *args[1];
-      printf("Exiting\n");
 
       if (get_arguments(f, args, 1)) {
         int status = (int)(uintptr_t) args[0];
@@ -101,18 +98,15 @@ syscall_handler (struct intr_frame *f UNUSED)
       break;
     }
     case SYS_WRITE:{
-      printf("Writing\n");
 
       void *args[3];
 
       if (get_arguments(f, args, 3)) {
-          printf("got args\n");
 
-          int fd = (int)(uintptr_t) args[0];
+          int fd = (int)args[0];
           const void *buffer = (const void *) args[1];
           unsigned size = (unsigned)(uintptr_t) args[2]; 
           f->eax = sys_write(fd, buffer, size);
-          printf("wrote\n");
 
       }
       
@@ -151,12 +145,13 @@ static int sys_write(int fd, const void *buffer, unsigned size){
     }
     
   }
-
   //TODO - further fds
   struct file* file = get_file(fd);
-  int bytes_written = file_write(file);
-
-  return bytes_written;  
+  if (file){
+    int bytes_written = file_write(file);
+    return bytes_written;  
+  }
+  return -1;
 }
 
 /* 
@@ -329,11 +324,15 @@ static unsigned file_less_func (const struct hash_elem *a,
 static struct file* get_file(int fd){
   struct file_entry f_entry;
   f_entry.fd = fd;
-  
+  printf("entering get_file\n");
+
   struct hash_elem *elem = hash_find(&thread_current()->fd_table, &f_entry.hash_elem);
-  if (elem){
+  if (elem != NULL){
     struct file_entry *f_entry = hash_entry(elem, struct file_entry, hash_elem);
+    printf("returning get_file\n");
+
     return f_entry->file;
   }
+  printf("returning get_file\n");
   return NULL;
 }
