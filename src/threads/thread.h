@@ -7,6 +7,7 @@
 #include <threads/synch.h>
 #include <utils.h>
 #include <fixed-point.h>
+#include "lib/kernel/hash.h"
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -114,7 +115,9 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
-    int exit_status;           
+    int exit_status;
+    struct hash fd_table;
+    int next_fd;
 
 #endif
 

@@ -41,10 +41,15 @@ void child_parent_map_init(void) {
 
 void child_parent_map_insert(tid_t child_id, tid_t parent_id) {
 
-    struct child_parent_entry *entry = malloc(sizeof(struct child_parent_entry));
-    entry->child_id = child_id;
-    entry->parent_id = parent_id;
-    hash_insert(&child_parent_map, &entry->hash_elem);
+    struct child_parent_entry *entry = palloc_get_page(PAL_ZERO);
+
+	if (entry != NULL) {
+		entry->child_id = child_id;
+    	entry->parent_id = parent_id;
+    	hash_insert(&child_parent_map, &entry->hash_elem);
+	} else {
+		PANIC("FAILED TO ALLOCATE MEMORY FOR CHILD-PARENT ENTRY IN CHILD_PARENT_MAP")
+	}
 
 }
 
@@ -76,7 +81,7 @@ void child_parent_map_delete(tid_t child_id) {
     if (e != NULL) {
         struct child_parent_entry *entry = hash_entry(e, struct child_parent_entry, hash_elem);
         //we are responsible for freeing up the memory
-        free(entry);
+        palloc_free_page(entry);
     }
 
 }
@@ -90,7 +95,7 @@ void child_parent_map_destroy(void) {
 
     while (hash_next(&it)) {
         struct child_parent_entry *entry = hash_entry(hash_cur(&it), struct child_parent_entry, hash_elem);
-        free(entry);
+        palloc_free_page(entry)
     }
     //after freeing up all entries we need to reset the hash table itself
     hash_clear(&child_parent_map, NULL);

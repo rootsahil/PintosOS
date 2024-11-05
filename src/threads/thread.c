@@ -234,6 +234,12 @@ thread_create (const char *name, int priority,
   sf->eip = switch_entry;
   sf->ebp = 0;
 
+  /* Initiliasing fd table */
+
+  hash_init(&t -> fd_table, fd_hash, fd_less, NULL);
+  t -> next_fd = 2;
+
+
   intr_set_level (old_level);
 
   /* Add to run queue. */
@@ -329,6 +335,11 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   intr_disable ();
   struct thread *t = thread_current();
+
+  /* destroying the fd table */
+
+  fd_table_destroy(t->fd_table)
+
   while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);
     lock_release(lock_to_release);

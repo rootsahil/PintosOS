@@ -7,6 +7,7 @@
 
 #include "filesys/file.h"
 #include "lib/kernel/hash.h"
+#include "threads/thread.h"
 
 // Structure representing a single entry in the FD table
 struct fd_entry {
@@ -15,19 +16,19 @@ struct fd_entry {
     struct hash_elem hash_elem;  // Hash element for hash table integration
 };
 
-// Initialize the FD table
-void fd_table_init(void);
+// Initializes the FD table in the given thread structure
+void fd_table_init(struct thread *t);
 
-// Insert new fd-file mapping
-void fd_table_insert(int fd, struct file *file);
+// Inserts a new fd-file mapping into the thread's FD table
+int fd_table_insert(struct thread *t, struct file *file);
 
-// Find the file pointer associated with a given fd
-struct file *fd_table_find(int fd);
+// Finds the file pointer associated with a given fd in the thread's FD table
+struct file *fd_table_find(struct thread *t, int fd);
 
-// Delete the fd-file mapping for a given fd
-void fd_table_delete(int fd);
+// Deletes the fd-file mapping for a given fd in the thread's FD table
+void fd_table_delete(struct thread *t, int fd);
 
-// Destroy the entire FD table and free all entries
-void fd_table_destroy(void);
+// Destroys the entire FD table for the given thread, freeing all entries
+void fd_table_destroy(struct thread *t);
 
-#endif //FD_TABLE_H
+#endif /* FD_TABLE_H */

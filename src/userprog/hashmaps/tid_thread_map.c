@@ -36,12 +36,15 @@ void tid_thread_map_init(void) {
 // Insert a new tid-to-thread mapping
 void tid_thread_map_insert(tid_t tid, struct thread *t) {
 
-    struct tid_thread_entry *entry = malloc(sizeof(struct tid_thread_entry));
+    struct tid_thread_entry *entry = palloc_get_page(PAL_ZERO);
+
     if (entry != NULL) {
         entry->tid = tid;
         entry->t = t;
         hash_insert(&tid_thread_map, &entry->hash_elem);
-    }
+    } else {
+		PANIC("fAILED to allocate memory for tid-thread entry");
+	}
 
 }
 
@@ -67,7 +70,7 @@ void tid_thread_map_delete(tid_t tid) {
     struct hash_elem *e = hash_delete(&tid_thread_map, &temp_entry.hash_elem);
     if (e != NULL) {
         struct tid_thread_entry *entry = hash_entry(e, struct tid_thread_entry, hash_elem);
-        free(entry);
+        palloc_free_page(entry);
     }
 
 }
@@ -79,7 +82,7 @@ void tid_thread_map_destroy(void) {
     hash_first(&it, &tid_thread_map);
     while (hash_next(&it)) {
         struct tid_thread_entry *entry = hash_entry(hash_cur(&it), struct tid_thread_entry, hash_elem);
-        free(entry);
+        palloc_free_page(entry);
     }
 
     hash_clear(&tid_thread_map, NULL);
