@@ -92,7 +92,7 @@ void child_parent_map_destroy(void) {
         struct child_parent_entry *entry = hash_entry(hash_cur(&it), struct child_parent_entry, hash_elem);
         free(entry);
     }
-    //after freeing all entries we need to reset the hash table itself
+    //after freeing up all entries we need to reset the hash table itself
     hash_clear(&child_parent_map, NULL);
 
 }

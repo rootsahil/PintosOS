@@ -55,7 +55,7 @@ typedef bool hash_less_func (const struct hash_elem *a,
    data AUX. */
 typedef void hash_action_func (struct hash_elem *e, void *aux);
 
-/* Hash table. */
+/* Hash table */
 struct hash 
   {
     size_t elem_cnt;            /* Number of elements in table. */

@@ -18,7 +18,7 @@ struct fd_entry {
 // Initialize the FD table
 void fd_table_init(void);
 
-// Insert a new fd-file mapping
+// Insert new fd-file mapping
 void fd_table_insert(int fd, struct file *file);
 
 // Find the file pointer associated with a given fd

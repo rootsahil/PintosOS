@@ -24,6 +24,7 @@ tid_t child_parent_map_find(tid_t child_id);
 
 void child_parent_map_delete(tid_t child_id);
 
+//destroys whole hash table
 void child_parent_map_destroy(void);
 
 #endif //CHILD_PARENT_MAP_H

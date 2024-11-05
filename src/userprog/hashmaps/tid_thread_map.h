@@ -18,6 +18,7 @@ struct tid_thread_entry {
 
 void tid_thread_map_init(void);
 
+//inserts tid thread pair into hash table
 void tid_thread_map_insert(tid_t tid, struct thread *t);
 
 struct thread *tid_thread_map_find(tid_t tid);

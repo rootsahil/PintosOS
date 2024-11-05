@@ -6,7 +6,7 @@
 #include "lib/kernel/hash.h"
 #include <stdlib.h>
 
-// Define a static hash table to store fd-file mappings
+// Define static hash table to store fd-file mappings
 static struct hash fd_table;
 
 // Hash function to generate a hash value for an fd

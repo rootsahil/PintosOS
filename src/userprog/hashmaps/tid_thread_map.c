@@ -6,7 +6,7 @@
 #include "lib/kernel/hash.h"
 #include <stdlib.h>
 
-// Define the static hash table for tid-to-thread mappings
+// Define static hash table for tid-to-thread mappings
 static struct hash tid_thread_map;
 
 // Hash function to generate the hash value for a tid
