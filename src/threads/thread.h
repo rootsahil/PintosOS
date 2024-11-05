@@ -7,6 +7,10 @@
 #include <utils.h>
 #include <fixed-point.h>
 #define MAX_FILES 64
+#include <hash.h>
+
+/* Maps tid to thread */
+struct hash tid_to_thread;
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -116,7 +120,7 @@ struct thread
     uint32_t *pagedir;                  /* Page directory. */
     int exit_status;    
     bool is_loaded; 
-    struct file *fd_table[MAX_FILES]; // UTA: is there a fixed size for fd tables? or do is a dynamically sized array?   
+    struct hash fd_table; /* Maps fd to file*/
     int next_fd; 
 
 #endif

@@ -8,21 +8,26 @@
 #include "threads/vaddr.h"
 #include "threads/thread.h"
 #include "lib/user/syscall.h"
+#include "hash.h"
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
+#define FIRST_FD 2
+#define INITIAL_FD_SIZE 2
 
+static unsigned file_hash_func (const struct hash_elem *e, void *aux);
+static struct file* get_file(int fd);
 static void syscall_handler (struct intr_frame *);
 static void sys_halt(void);
 
 static void sys_exit(int status);
 
-static pid_t sys_exec(const char *file);
+static pid_t sys_exec(const char *cmd_line);
 
 static int sys_wait(pid_t pid);
 
-static bool sys_create(const char *file, unsigned initial_size);
+static bool sys_create(const char *file_name, unsigned initial_size);
 
-static bool sys_remove(const char *file);
+static bool sys_remove(const char *file_name);
 
 static int sys_open(const char *file);
 
@@ -41,6 +46,10 @@ static void sys_close(int fd);
 void
 syscall_init (void) 
 {
+  struct thread *cur = thread_current();
+
+  cur->next_fd = FIRST_FD;
+  hash_init(&cur->fd_table, file_hash_func, file_less_func, NULL);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 
@@ -51,6 +60,8 @@ static bool get_arguments(struct intr_frame *f, void **args, int n) {
     void *arg_ptr = (void *) ((uint8_t *) f->esp + (i+1));
 
     //CHECK IF ARG_PTR IS VALID - IMPLEMENT LATER TODO
+    if (!safe_access(arg_ptr))
+      return false;
 
     args[i] = *(void **)arg_ptr;
     
@@ -113,7 +124,6 @@ static void sys_exit(int status) {
 
 static int sys_write(int fd, const void *buffer, unsigned size){
   if (fd == SYSTEM_CONSOLE) {
-
     if (size <= MAX_CONSOLE_WRITE_SIZE) {
       // For small buffers, write all at once to avoid interleaving
       putbuf(buffer, size);
@@ -128,19 +138,22 @@ static int sys_write(int fd, const void *buffer, unsigned size){
         putbuf(buffer + offset, chunkSize);
         offset += chunkSize;
       }
-
       return offset; 
-
     }
     
   }
-  return -1;
+
+  //TODO - further fds
+  struct file* file = get_file(fd);
+  int bytes_written = file_write(file);
+  return bytes_written;  
 }
 
 /* 
   Turns off pintos ?  lol
 */
 static void sys_halt (void){
+  // TODO: does power off close all open files? 
   shutdown_power_off();
 }
 
@@ -156,25 +169,36 @@ static int sys_exec (const char *cmd_line){
   return process_execute(cmd_line); 
 }
 
-static bool sys_create(const char *file, unsigned int initial_size) {
-  if (file == NULL) {
+/* 
+  Creates a file with the filename and initial_size
+*/
+static bool sys_create(const char *file_name, unsigned int initial_size) {
+  if (file_name == NULL) {
     sys_exit(-1);
   }
-  return filesys_create(file, initial_size); 
+  return filesys_create(file_name, initial_size); 
 }
 
-static bool sys_remove(const char *file) {
+static bool sys_remove(const char *file_name) {
 
-  if (file == NULL) {
+  if (file_name == NULL) {
     sys_exit(-1);
   }
-  
-  return filesys_remove(file); 
+  /*
+    Implement UNIX remove semantics
+    Will only remove the file once all processes have closed their file descriptor for this file.
+    A file may be opened by many processes.
+    We need to keep track file_name -> List of processes
+    Could possibly use a hashtable 
+    TODO 
+  */ 
+  struct file_entry f_entry;
+  return filesys_remove(file_name); 
 }
 
 static int sys_filesize(int fd)
 {
-  struct file *f = process_get_file(fd);
+  struct file *f = get_file(fd);
 
   if (f == NULL){
     return -1; 
@@ -204,7 +228,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   } 
 
   //for file input
-  struct file *f = get_file_from_fd_table(fd);
+  struct file *f = get_file(fd);
 
   if (f == NULL) {
     return -1; 
@@ -212,13 +236,12 @@ static int sys_read(int fd, void *buffer, unsigned size) {
 
   return file_read(f, buffer, size);    
 
-
 }
 
 static void sys_seek(int fd, unsigned position) {
   // change next byte to be read/written in fd to position. 
 
-  struct file *f = get_file_from_fd_table(fd);
+  struct file *f = get_file(fd);
   
   if (f == NULL) {
     return -1; 
@@ -230,33 +253,77 @@ static void sys_seek(int fd, unsigned position) {
 
 static unsigned sys_tell(int fd) {
   
-  struct file *f = get_file_from_fd_table(fd);
-  
+  struct file *f = get_file(fd);
+  if (f == NULL){
+
+  }
+
   // null-check assertion done by file_tell()
 
   return file_tell(fd); 
 }
 
 static void sys_close(int fd){
-  struct file *f = get_file_from_fd_table(fd);
-  
-  // null-check assertion done by file_close()
-
-  return file_close(fd); 
+  struct file *f = get_file(fd);
+  if (f){
+    file_close(fd); 
+  }
 }
+static int sys_open(const char *file_name){
+  struct thread* cur = thread_current();
+  if (file_name == NULL)
+    return -1;
+  struct file *file = filesys_open(file);
+  int fd = cur->next_fd++;  
+  int index = fd - FIRST_FD;
+
+  struct file_entry *f_entry = malloc(sizeof(struct file_entry));
+  f_entry->fd = fd; 
+  f_entry->file = file;
+  f_entry->file_name = malloc(sizeof (char *));
+  strlcpy(f_entry->file_name, file_name, PGSIZE);
+  // Add file to fd table;
+  hash_insert(&cur->fd_table, &f_entry->hash_elem);
+  
+}
+
 
 /*checks if memory can be accessed, if not, 
 terminates current process and frees its resources*/
 bool safe_access(void *pointer){
-  if (pointer != NULL) { //not a null pointer
-    if (is_user_vaddr(pointer)){ //is a user virtual address (not kernel)
-      if (pagedir_get_page(thread_current()->pagedir, pointer) != NULL){ //points to mapped virtual memory
-        return true;
-      }
-    }
-  }
+  if (pointer != NULL && 
+      is_user_vaddr(pointer) && // Valid user address
+      pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
+      return true;
+  // TODO: release lock and free memory 
   thread_exit(); 
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page
   return false;
+}
+
+static unsigned file_hash_func (const struct hash_elem *e, void *aux UNUSED){
+  struct file_entry *file_entry = hash_entry(e, struct file_entry, hash_elem);
+  return hash_string(file_entry->file_name);
+}
+
+static unsigned file_less_func (const struct hash_elem *a, 
+                                const struct hash_elem *b,
+                                void *aux UNUSED)
+{
+  struct file_entry* f_a = hash_entry(a, struct file_entry, hash_elem);
+  struct file_entry* f_b = hash_entry(b, struct file_entry, hash_elem);
+  return f_a->fd < f_b->fd;
+}
+
+static struct file* get_file(int fd){
+  struct file_entry f_entry;
+  f_entry.fd = fd;
+  
+  struct hash_elem *elem = hash_find(&thread_current()->fd_table, &f_entry.hash_elem);
+  if (elem){
+    struct file_entry *f_entry = hash_entry(elem, struct file_entry, hash_elem);
+    return f_entry->file;
+  }
+  return NULL;
 }

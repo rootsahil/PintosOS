@@ -214,6 +214,7 @@ thread_create (const char *name, int priority,
   /* Initialize thread. */
   init_thread (t, name, priority, thread_current()->recent_cpu, thread_get_nice());
   tid = t->tid = allocate_tid ();
+  
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
      member cannot be observed. */
@@ -610,7 +611,6 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   list_push_back (&all_list, &t->allelem);
   t->next_fd = 2;
   t->is_loaded = false;
-  memset(t->fd_table,0,MAX_FILES);
   
 
 
