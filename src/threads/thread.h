@@ -118,6 +118,9 @@ struct thread
     bool is_loaded; 
     struct file *fd_table[MAX_FILES]; // UTA: is there a fixed size for fd tables? or do is a dynamically sized array?   
     int next_fd; 
+    struct list *child_list; //list to keep track of children
+    struct list_elem *child_elem;
+    bool terminated_by_kernel; //for process_wait
 
 #endif
 

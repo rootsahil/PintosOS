@@ -34,6 +34,10 @@ struct list ready_list;
    when they are first scheduled and removed when they exit. */
 static struct list all_list;
 
+struct list *all_list_get() {
+  return &all_list;
+}
+
 /* Idle thread. */
 struct thread *idle_thread;
 
@@ -611,7 +615,7 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   t->next_fd = 2;
   t->is_loaded = false;
   memset(t->fd_table,0,MAX_FILES);
-  
+  t->terminated_by_kernel = false;
 
 
   intr_set_level (old_level);

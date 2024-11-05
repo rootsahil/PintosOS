@@ -59,6 +59,11 @@ process_execute (const char *file_name)
     sema_down(&load_sema);
   if (!thread_current()->is_loaded)
     return TID_ERROR;
+
+  // TODO: add the new child's tid to children list 
+  // TODO: function to map tid to a thread? 
+  list_push_front(thread_current()->child_list, tid->child_elem); 
+
   return tid;
 }
 
@@ -185,10 +190,26 @@ start_process (void *file_name_)
  * For now, it does nothing.
  * TODO:Currently loops forever */
 int
-process_wait (tid_t child_tid UNUSED) 
+process_wait (tid_t child_tid) 
 {
-  while (true){
+  // TODO: synchronisation using sempahore? 
+  struct thread *parentThread = thread_current();
+  struct list* all_list_ptr = all_list_get(); 
+  bool valid_tid = false;
 
+  // Checking that TID is valid 
+  for (struct list_elem *i = list_begin (all_list_ptr); i != list_end (all_list_ptr); i = list_next (i)) {
+    struct thread * t = list_entry (i, struct thread, elem);
+
+    if (child_tid == t->tid) {
+      valid_tid = true;
+      break;
+    } 
+  }
+  if 
+  
+  if (valid_tid == false) {
+    return -1; 
   }
   return -1;
 }
