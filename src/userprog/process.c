@@ -45,7 +45,6 @@ process_execute (const char *file_name)
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
-  printf("sema %x\n", &load_sema);
 
   *(struct semaphore**)(fn_copy + PGSIZE - sizeof(struct semaphore*)) = &load_sema; // Store the load semaphore on the page
   char *save_ptr;
@@ -99,9 +98,7 @@ start_process (void *file_name_)
   */
   success = load (program_name, &if_.eip, &if_.esp);
   thread_current()->is_loaded = success;
-  printf("sema %x\n", load_sema);
   sema_up(load_sema);
-  printf("sema \n");
 
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
@@ -223,7 +220,6 @@ process_exit (void)
   struct thread *cur = thread_current ();
   uint32_t *pd;
 
-  printf("%s: exit(%d)\n", cur->name, cur->exit_status);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -581,8 +577,6 @@ setup_stack (void **esp)
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
       if (success){
         *esp = PHYS_BASE;
-        printf("PHYS BASE: %p\n", PHYS_BASE);
-        printf("ESP set to: %p\n", *esp);
       }
       else
         palloc_free_page (kpage);

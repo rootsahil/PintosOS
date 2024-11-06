@@ -120,6 +120,8 @@ struct thread
     uint32_t *pagedir;                  /* Page directory. */
     struct hash fd_table; /* Maps fd to file*/
     int next_fd; 
+    bool is_loaded;
+    int exit_status;
     struct list *child_list; //list to keep track of children
     struct list_elem *child_elem;
     bool terminated_by_kernel; //for process_wait
