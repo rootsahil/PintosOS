@@ -1,14 +1,5 @@
 #include "userprog/syscall.h"
-#include "user/syscall.h"
-#include <stdio.h>
-#include <syscall-nr.h>
-#include "threads/interrupt.h"
-#include "devices/shutdown.h"
-#include "userprog/pagedir.h"
-#include "threads/vaddr.h"
-#include "threads/thread.h"
-#include "lib/user/syscall.h"
-#include "hash.h"
+
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
 #define FIRST_FD 2
@@ -121,7 +112,9 @@ syscall_handler (struct intr_frame *f UNUSED)
 }
 
 static void sys_exit(int status) {
-  thread_current()->exit_status = status;
+  //use child parent map to update exit status
+  struct thread *cur = thread_current();
+  (child_parent_map_find(cur->tid))->child_exit_status = status;
   thread_exit(); 
 }
 
@@ -148,7 +141,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
   //TODO - further fds
   struct file* file = get_file(fd);
   if (file){
-    int bytes_written = file_write(file);
+    int bytes_written = file_write(file, buffer, size);
     return bytes_written;  
   }
   return -1;

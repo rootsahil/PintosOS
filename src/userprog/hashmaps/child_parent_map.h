@@ -8,19 +8,30 @@
 #include "threads/thread.h"
 #include "lib/kernel/hash.h"
 
-struct child_parent_entry {
 
+
+/*
+    Contains parent-child relationship. 
+    Parent can have multiple childs.
+    Childs can only have 1 parent.
+*/
+struct child_parent_entry {
     tid_t child_id;
     tid_t parent_id;
+    int child_exit_status; 
+    bool child_has_exited;
+    bool child_has_loaded; 
+    bool child_is_terminated_by_kernel; 
+    bool child_has_waited;
+    struct semaphore wait_sema;
     struct hash_elem hash_elem;
-
 };
 
 void child_parent_map_init(void);
 
 void child_parent_map_insert(tid_t child_id, tid_t parent_id);
 
-tid_t child_parent_map_find(tid_t child_id);
+struct child_parent_entry* child_parent_map_find(tid_t child_id);
 
 void child_parent_map_delete(tid_t child_id);
 

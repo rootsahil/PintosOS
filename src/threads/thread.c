@@ -1,25 +1,6 @@
 // #define DEBUG
-#define USERPROG
 
 #include "threads/thread.h"
-#include <debug.h>
-#include <stddef.h>
-#include <random.h>
-#include <stdio.h>
-#include <string.h>
-#include <list.h>
-#include <utils.h>
-#include "threads/flags.h"
-#include "threads/interrupt.h"
-#include "threads/intr-stubs.h"
-#include "threads/palloc.h"
-#include "threads/switch.h"
-#include "threads/synch.h"
-#include "threads/vaddr.h"
-#include "lib/fixed-point.h"
-#ifdef USERPROG
-#include "userprog/process.h"
-#endif
 
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
@@ -129,6 +110,7 @@ thread_init (void)
 void
 thread_start (void) 
 {
+  tid_thread_map_insert(initial_thread->tid, initial_thread);
   /* Create the idle thread. */
   struct semaphore idle_started;
   sema_init (&idle_started, 0);
@@ -218,6 +200,16 @@ thread_create (const char *name, int priority,
   /* Initialize thread. */
   init_thread (t, name, priority, thread_current()->recent_cpu, thread_get_nice());
   tid = t->tid = allocate_tid ();
+  #ifdef USERPROG
+  if (t != initial_thread){
+    child_parent_map_insert(tid, thread_current()->tid);
+  }
+  struct child child_struct;
+  child_struct.child_tid = tid;
+  list_push_front(&thread_current()->child_list, &(child_struct.elem));
+  #endif
+
+
   
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
@@ -240,10 +232,7 @@ thread_create (const char *name, int priority,
   sf->ebp = 0;
 
   /* Initiliasing fd table */
-
-  hash_init(&t -> fd_table, fd_hash, fd_less, NULL);
-  t -> next_fd = 2;
-
+  // TOOD
 
   intr_set_level (old_level);
 
@@ -343,7 +332,7 @@ thread_exit (void)
 
   /* destroying the fd table */
 
-  fd_table_destroy(t->fd_table)
+  // fd_table_destroy(t->fd_table);
 
   while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);
@@ -597,6 +586,8 @@ is_thread (struct thread *t)
 static void
 init_thread (struct thread *t, const char *name, int priority, int parent_recent_cpu, int parent_niceness)
 {
+
+
   enum intr_level old_level;
 
   ASSERT (t != NULL);
@@ -624,9 +615,14 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   sema_init(&t->timer_sema, 0);
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
+  #ifdef USERPROG
   t->next_fd = 2;
-  t->is_loaded = false;
-  t->terminated_by_kernel = false;
+  if (t != initial_thread){
+    tid_thread_map_insert(t->tid, t);
+  }
+  list_init(&t->child_list);
+
+  #endif 
 
   intr_set_level (old_level);
 }

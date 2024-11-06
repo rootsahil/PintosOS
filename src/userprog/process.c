@@ -1,22 +1,4 @@
 #include "userprog/process.h"
-#include <debug.h>
-#include <inttypes.h>
-#include <round.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "userprog/gdt.h"
-#include "userprog/pagedir.h"
-#include "userprog/tss.h"
-#include "filesys/directory.h"
-#include "filesys/file.h"
-#include "filesys/filesys.h"
-#include "threads/flags.h"
-#include "threads/init.h"
-#include "threads/interrupt.h"
-#include "threads/palloc.h"
-#include "threads/thread.h"
-#include "threads/vaddr.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -55,17 +37,19 @@ process_execute (const char *file_name)
     This will modify the string in place, ie fn_copy 
   */
   tid = thread_create (program_name, PRI_DEFAULT, start_process, fn_copy);
-  if (tid == TID_ERROR)
+  if (tid == TID_ERROR){
     palloc_free_page (fn_copy); 
+    return tid;
+  }
   else 
   /* Wait until the thread has loaded the process's ELF */
     sema_down(&load_sema);
-  if (!thread_current()->is_loaded)
+  
+  struct child_parent_entry *entry = child_parent_map_find(tid);
+  if (!entry->child_has_loaded)
     return TID_ERROR;
 
-  // TODO: add the new child's tid to children list 
-  // TODO: function to map tid to a thread? 
-
+  // Create the child parent relationship
   return tid;
 }
 
@@ -182,7 +166,8 @@ start_process (void *file_name_)
 /* Waits for thread TID to die and returns its exit status. 
  * If it was terminated by the kernel (i.e. killed due to an exception), 
  * returns -1.  
- * If TID is invalid or if it was not a child of the calling process, or if 
+ * If TID is invalid or if it was not a child of the calling process, -- done
+ * or if 
  * process_wait() has already been successfully called for the given TID, 
  * returns -1 immediately, without waiting.
  * 
@@ -192,25 +177,38 @@ start_process (void *file_name_)
 int
 process_wait (tid_t child_tid) 
 {
-  // TODO: synchronisation using sempahore? 
-  struct thread *parentThread = thread_current();
-  struct list* all_list_ptr = all_list_get(); 
-  bool valid_tid = false;
+  struct thread *parent_thread = thread_current();
+  struct child_parent_entry *entry = child_parent_map_find(child_tid);
 
-  // Checking that TID is valid 
-  for (struct list_elem *i = list_begin (all_list_ptr); i != list_end (all_list_ptr); i = list_next (i)) {
-    struct thread * t = list_entry (i, struct thread, elem);
+  // If process_wait() already called or
+  // if terminated by kernel, 
+  // or if parent-child relationship doesn't exist in hash table, return -1.
+  if (entry == NULL || 
+      entry->parent_id == parent_thread->tid) {
+    return -1;
+  }
+  if (entry->child_has_exited){
+    child_parent_map_delete(child_tid);
+    return entry->child_exit_status;
+  }
+  if (entry->child_has_waited){
+    return -1;
+  }
+  // no exit status known before this point
+  entry->child_has_waited = true;
+  sema_down(&entry->wait_sema); 
+  // exit status known past this point
+  // Cleans up the entry and returns 
+  child_parent_map_delete(child_tid);
+  return entry->child_exit_status;
 
-    if (child_tid == t->tid) {
-      valid_tid = true;
-      break;
-    } 
-  }
-  
-  if (valid_tid == false) {
-    return -1; 
-  }
-  return -1;
+  // UTA 
+  // parent thread:
+  // process_wait(0)
+  // process_wait(0)
+
+  // other thread:
+  // process_wait(0) -> invalid
 }
 
 /* Free the current process's resources. */
@@ -237,6 +235,17 @@ process_exit (void)
       pagedir_activate (NULL);
       pagedir_destroy (pd);
     }
+  struct child_parent_entry *entry = child_parent_map_find(cur->tid);
+  entry->child_has_exited = true;
+  sema_up(&entry->wait_sema);
+
+  //deletes child_parent_entries for every child that cur has 
+  struct list_elem *e;
+  for (e = list_begin(&cur->child_list); e != list_end(&cur->child_list); e = list_next(e)){
+    struct child *child_cur = list_entry(e, struct child, elem);
+    child_parent_map_delete(child_cur->child_tid);
+    // TODO -> need to remove children from parents' child list
+  }
 }
 
 /* Sets up the CPU for running user code in the current

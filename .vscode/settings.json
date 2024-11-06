@@ -14,7 +14,8 @@
         "process.h": "c",
         "*.tcc": "c",
         "ostream": "c",
-        "shutdown.h": "c"
+        "shutdown.h": "c",
+        "vaddr.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

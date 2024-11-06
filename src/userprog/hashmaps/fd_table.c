@@ -35,7 +35,7 @@ void fd_table_init(struct thread *t) {
 // Inserts a new fd-file mapping into the thread's FD table
 int fd_table_insert(struct thread *t, struct file *file) {
 
-    struct fd_entry *entry = palloc_get_page(PAL_ZERO);
+    struct fd_entry *entry = malloc(sizeof(struct fd_entry));
 
     if (entry != NULL) {  // Check if allocation succeeded
         entry->fd = t->next_fd++;
@@ -76,7 +76,7 @@ void fd_table_delete(struct thread *t, int fd) {
     if (e != NULL) {
         struct fd_entry *entry = hash_entry(e, struct fd_entry, hash_elem);
         file_close(entry->file);   // Close the file
-        palloc_free_page(entry);   // Free the memory associated with the entry
+        free(entry);   // Free the memory associated with the entry
     }
 
 }
@@ -90,7 +90,7 @@ void fd_table_destroy(struct thread *t) {
     while (hash_next(&it)) {
         struct fd_entry *entry = hash_entry(hash_cur(&it), struct fd_entry, hash_elem);
         file_close(entry->file);  // Close each open file
-        palloc_free_page(entry);  // Free each entry in the hash table
+        free(entry);  // Free each entry in the hash table
     }
 
     hash_clear(&t->fd_table, NULL);  // Clear the hash table itself

@@ -1,15 +1,32 @@
 #ifndef THREADS_THREAD_H
 #define THREADS_THREAD_H
+typedef int tid_t;
+
 #include <debug.h>
+#include <stddef.h>
+#include <random.h>
+#include <stdio.h>
+#include <string.h>
 #include <list.h>
-#include <stdint.h>
-#include <threads/synch.h>
 #include <utils.h>
-#include <fixed-point.h>
-#include <hash.h>
+#include "threads/flags.h"
+#include "threads/interrupt.h"
+#include "threads/intr-stubs.h"
+#include "threads/palloc.h"
+#include "threads/switch.h"
+#include "threads/synch.h"
+#include "threads/vaddr.h"
+#include "lib/fixed-point.h"
+#ifdef USERPROG
+#include "userprog/process.h"
+#include "userprog/hashmaps/tid_thread_map.h"
+#include "userprog/hashmaps/child_parent_map.h"
+#endif
+
 
 /* Maps tid to thread */
 struct hash tid_to_thread;
+
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -22,7 +39,6 @@ enum thread_status
 
 /* Thread identifier type.
    You can redefine this to whatever type you like. */
-typedef int tid_t;
 #define TID_ERROR ((tid_t) -1)          /* Error value for tid_t. */
 
 /* Thread priorities. */
@@ -30,6 +46,12 @@ typedef int tid_t;
 #define PRI_DEFAULT 31                  /* Default priority. */
 #define PRI_MAX 63                      /* Highest priority. */
 #define PRI_NO_DONATIONS -1             /* No priority donations */
+
+/*struct for tracking children of a thread*/
+struct child {
+   struct list_elem elem;
+   tid_t child_tid;
+};
 
 /* A kernel thread or user process.
 
@@ -117,13 +139,12 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
-    struct hash fd_table; /* Maps fd to file*/
+    struct hash fd_table;               /* Maps fd to file*/
     int next_fd; 
     bool is_loaded;
-    int exit_status;
-    struct list *child_list; //list to keep track of children
-    struct list_elem *child_elem;
-    bool terminated_by_kernel; //for process_wait
+    // IODO: should be removed 
+    struct list child_list; //list to keep track of children
+    //
    
 
 #endif

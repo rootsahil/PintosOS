@@ -36,7 +36,7 @@ void tid_thread_map_init(void) {
 // Insert a new tid-to-thread mapping
 void tid_thread_map_insert(tid_t tid, struct thread *t) {
 
-    struct tid_thread_entry *entry = palloc_get_page(PAL_ZERO);
+    struct tid_thread_entry *entry = malloc(sizeof(struct tid_thread_entry));
 
     if (entry != NULL) {
         entry->tid = tid;
@@ -82,7 +82,7 @@ void tid_thread_map_destroy(void) {
     hash_first(&it, &tid_thread_map);
     while (hash_next(&it)) {
         struct tid_thread_entry *entry = hash_entry(hash_cur(&it), struct tid_thread_entry, hash_elem);
-        palloc_free_page(entry);
+        free(entry);
     }
 
     hash_clear(&tid_thread_map, NULL);

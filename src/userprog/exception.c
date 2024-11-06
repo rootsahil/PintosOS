@@ -4,6 +4,7 @@
 #include "userprog/gdt.h"
 #include "threads/interrupt.h"
 #include "threads/thread.h"
+#include "userprog/hashmaps/child_parent_map.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -79,7 +80,8 @@ kill (struct intr_frame *f)
   /* The interrupt frame's code segment value tells us where the
      exception originated. */
    enum intr_level old_level = intr_disable();
-   thread_current()->terminated_by_kernel = true;
+   struct thread *cur = thread_current();
+   child_parent_map_find(cur->tid)->child_is_terminated_by_kernel = true;
    intr_set_level(old_level);
    
   switch (f->cs)
