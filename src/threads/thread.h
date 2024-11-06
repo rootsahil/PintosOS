@@ -6,7 +6,6 @@
 #include <threads/synch.h>
 #include <utils.h>
 #include <fixed-point.h>
-#define MAX_FILES 64
 #include <hash.h>
 
 /* Maps tid to thread */
