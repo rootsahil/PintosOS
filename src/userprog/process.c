@@ -184,7 +184,7 @@ process_wait (tid_t child_tid)
   // if terminated by kernel, 
   // or if parent-child relationship doesn't exist in hash table, return -1.
   if (entry == NULL || 
-      entry->parent_id == parent_thread->tid) {
+      entry->parent_id != parent_thread->tid) {
     return -1;
   }
   if (entry->child_has_exited){
@@ -198,9 +198,10 @@ process_wait (tid_t child_tid)
   entry->child_has_waited = true;
   sema_down(&entry->wait_sema); 
   // exit status known past this point
-  // Cleans up the entry and returns 
+  // Cleans up the entry and returns
+  int child_exit_status = entry->child_exit_status;
   child_parent_map_delete(child_tid);
-  return entry->child_exit_status;
+  return child_exit_status;
 
   // UTA 
   // parent thread:
