@@ -136,11 +136,6 @@ struct thread
    uint32_t *pagedir;                  /* Page directory. */
    struct hash fd_table;               /* Maps fd to file*/
    int next_fd; 
-   bool is_loaded;
-   // IODO: should be removed 
-   struct list child_list; //list to keep track of children
-   struct list_elem child_elem; // child_elem is put into child list
-
 
 #endif
 

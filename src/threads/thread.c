@@ -201,7 +201,6 @@ thread_create (const char *name, int priority,
   if (t != initial_thread){
     child_parent_map_insert(tid, parent->tid);
   }
-  list_push_front(&thread_current()->child_list, &(t->child_elem));
   #endif
 
 
@@ -612,7 +611,6 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   list_push_back (&all_list, &t->allelem);
   #ifdef USERPROG
   t->next_fd = 2;
-  list_init(&t->child_list);
 
   #endif 
 

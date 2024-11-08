@@ -95,6 +95,39 @@ void child_parent_map_delete(tid_t child_id) {
 }
 
 
+static struct child{
+    tid_t child_id;
+    struct list_elem elem;
+};
+void parent_tidy(tid_t parent_id){
+
+    //loop through all entries to get children
+    struct list children;
+    list_init(&children);
+
+    struct hash_iterator cur;
+    hash_first(&cur, &child_parent_map);
+    struct hash_elem *e;
+    while ((e = hash_next(&cur)) != NULL){
+        struct child_parent_entry *entry = hash_entry(e, struct child_parent_entry, hash_elem);
+        if (entry->parent_id == parent_id){
+            struct child *child = malloc(sizeof(struct child));
+            if (child != NULL){
+                child->child_id = entry->child_id;
+            list_push_back(&children, &child->elem);
+            }
+        }
+    }
+    //loop through children and delete entries
+    struct list_elem *i;
+    for (i = list_begin(&children); i != list_end(&children); i = list_next(i)){
+        struct child *item = list_entry(i, struct child, elem);
+        child_parent_map_delete(item->child_id);
+        free(item);
+    }
+
+}
+
 //destroys the whole map, and frees up all the entries
 void child_parent_map_destroy(void) {
     //it is used to traverse each element in hash table
