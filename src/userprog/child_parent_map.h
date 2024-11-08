@@ -5,8 +5,9 @@
 #ifndef CHILD_PARENT_MAP_H
 #define CHILD_PARENT_MAP_H
 
-#include "threads/thread.h"
+typedef int tid_t;
 #include "lib/kernel/hash.h"
+#include "threads/synch.h"
 
 
 
@@ -24,6 +25,7 @@ struct child_parent_entry {
     bool child_is_terminated_by_kernel; 
     bool child_has_waited;
     struct semaphore wait_sema;
+    struct semaphore load_sema;
     struct hash_elem hash_elem;
 };
 

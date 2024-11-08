@@ -8,7 +8,7 @@
 #include "userprog/pagedir.h"
 #include "threads/vaddr.h"
 #include "threads/thread.h"
-#include "userprog/hashmaps/child_parent_map.h"
+#include "userprog/child_parent_map.h"
 #include "lib/user/syscall.h"
 #include "hash.h"
 void syscall_init (void);

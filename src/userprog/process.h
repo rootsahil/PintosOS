@@ -19,9 +19,9 @@
 #include "threads/palloc.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
-#include "userprog/hashmaps/tid_thread_map.h"
-#include "userprog/hashmaps/child_parent_map.h"
-#include "userprog/hashmaps/fd_table.h"
+#include "userprog/tid_thread_map.h"
+#include "userprog/child_parent_map.h"
+#include "userprog/fd_table.h"
 
 
 tid_t process_execute (const char *file_name);

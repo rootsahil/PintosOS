@@ -43,18 +43,19 @@ syscall_init (void)
   struct thread *cur = thread_current();
 
   cur->next_fd = FIRST_FD;
+  child_parent_map_init();
   hash_init(&cur->fd_table, file_hash_func, file_less_func, NULL);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 
 static bool get_arguments(struct intr_frame *f, void **args, int n) {
-  
   for (int i = 0; i < n; i++) {
     void *arg_ptr = (void *) ((char *) f->esp + 4 * (i+1));
 
     //CHECK IF ARG_PTR IS VALID - IMPLEMENT LATER TODO
-    if (!safe_access(arg_ptr))
+    if (!safe_access(arg_ptr)){
       return false;
+    }
 
     args[i] = *(void **)arg_ptr;
     
@@ -68,53 +69,128 @@ static bool get_arguments(struct intr_frame *f, void **args, int n) {
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
+  if (!safe_access(f->esp)){
+    sys_exit(-1);
+  }
   int syscall_number = *((int*)f->esp);
   
   switch(syscall_number){
-
     case SYS_HALT: {
       sys_halt();
       break; 
     }
-
     case SYS_EXIT:{
-
       void *args[1];
-
       if (get_arguments(f, args, 1)) {
         int status = (int)(uintptr_t) args[0];
         sys_exit(status);
       }
-
       break;
     }
     case SYS_WRITE:{
-
       void *args[3];
-
       if (get_arguments(f, args, 3)) {
-
           int fd = (int)args[0];
           const void *buffer = (const void *) args[1];
           unsigned size = (unsigned)(uintptr_t) args[2]; 
           f->eax = sys_write(fd, buffer, size);
-
       }
-      
       break;
-
     }
-    default: 
-      printf("Unimplemented system call!\n");
-      thread_exit();
-    
+    case SYS_WAIT:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        int pid = (int)args[0];
+        f->eax = process_wait(pid);
+      }
+      break;
+    }
+    case SYS_EXEC:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        const char *file = (const char *) args[0];
+        f->eax = (uint32_t) process_execute(file);
+      }
+      break;
+    }
+    case SYS_CREATE:{
+      void *args[2];
+      if (get_arguments(f, args, 2)){
+        const char *file = (const char *) args[0];
+        unsigned initial_size = (unsigned) args[1];
+        f->eax = filesys_create(file, initial_size);
+      }
+      break;
+    }
+    case SYS_REMOVE:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        const char *file = (const char *) args[0];
+        f->eax = filesys_remove(file);
+      }
+      break;
+    }
+    case SYS_OPEN:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        const char *file = (const char *) args[0];
+        f->eax = file_open(file);
+      }
+      break;
+    }
+    case SYS_FILESIZE:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        int fd = (int) args[0];
+        f->eax = file_length(fd);
+      }
+      break;
+    }
+    case SYS_READ:{
+      void *args[3];
+      if (get_arguments(f, args, 3)){
+        int fd = (int) args[0];
+        void *buffer = (void *) args[1];
+        unsigned size = (unsigned) args[2];
+        f->eax = file_read(fd, buffer, size);
+      }
+      break;
+    }
+    case SYS_SEEK:{
+      void *args[2];
+      if (get_arguments(f, args, 2)){
+        int fd = (int) args[0];
+        unsigned position = (unsigned) args[1];
+        file_seek(fd, position);
+      }
+      break;
+    }
+    case SYS_TELL:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        int fd = (int) args[0];
+        f->eax = file_tell(fd);
+      }
+      break;
+    }
+    case SYS_CLOSE:{
+      void *args[1];
+      if (get_arguments(f, args, 1)){
+        int fd = (int) args[0];
+        file_close(fd);
+      }
+      break;
+    }
+    default:
+      sys_exit(-1);
   }
 }
-
 static void sys_exit(int status) {
   //use child parent map to update exit status
   struct thread *cur = thread_current();
-  (child_parent_map_find(cur->tid))->child_exit_status = status;
+  child_parent_map_find(cur->tid)->child_exit_status = status;
+  printf("%s: exit(%i)\n", cur->name, status);
+
   thread_exit(); 
 }
 
@@ -294,7 +370,7 @@ bool safe_access(void *pointer){
       pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
       return true;
   // TODO: release lock and free memory 
-  thread_exit(); 
+  sys_exit(-1);
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page
   return false;
@@ -317,15 +393,12 @@ static unsigned file_less_func (const struct hash_elem *a,
 static struct file* get_file(int fd){
   struct file_entry f_entry;
   f_entry.fd = fd;
-  printf("entering get_file\n");
 
   struct hash_elem *elem = hash_find(&thread_current()->fd_table, &f_entry.hash_elem);
   if (elem != NULL){
     struct file_entry *f_entry = hash_entry(elem, struct file_entry, hash_elem);
-    printf("returning get_file\n");
 
     return f_entry->file;
   }
-  printf("returning get_file\n");
   return NULL;
 }

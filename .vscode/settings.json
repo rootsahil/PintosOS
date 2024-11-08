@@ -15,7 +15,11 @@
         "*.tcc": "c",
         "ostream": "c",
         "shutdown.h": "c",
-        "vaddr.h": "c"
+        "vaddr.h": "c",
+        "syscall.h": "c",
+        "chrono": "c",
+        "child_parent_map.h": "c",
+        "hash.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

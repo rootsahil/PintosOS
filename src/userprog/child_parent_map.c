@@ -14,8 +14,9 @@ This hashmap will allow you to:
 
  */
 
-#include "child_parent_map.h"
+#include "userprog/child_parent_map.h"
 #include "lib/kernel/hash.h"
+#include <debug.h>
 #include <stdlib.h>
 
 static struct hash child_parent_map;
@@ -51,7 +52,7 @@ void child_parent_map_insert(tid_t child_id, tid_t parent_id) {
     entry->child_has_waited = false;
     entry->child_exit_status = 0; // TODO: WHAT IS INITIAL EXIT STATUS????
     entry->child_has_exited = false;
-      sema_init(&entry->wait_sema, 0);
+    sema_init(&entry->wait_sema, 0);
 
     
     hash_insert(&child_parent_map, &entry->hash_elem);

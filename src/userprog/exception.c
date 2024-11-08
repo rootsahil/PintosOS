@@ -4,7 +4,7 @@
 #include "userprog/gdt.h"
 #include "threads/interrupt.h"
 #include "threads/thread.h"
-#include "userprog/hashmaps/child_parent_map.h"
+#include "userprog/child_parent_map.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;

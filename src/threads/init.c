@@ -31,7 +31,8 @@
 #include "userprog/gdt.h"
 #include "userprog/syscall.h"
 #include "userprog/tss.h"
-#include "userprog/hashmaps/tid_thread_map.h"
+#include "userprog/tid_thread_map.h"
+#include "userprog/child_parent_map.h"
 #else
 #include "tests/threads/tests.h"
 #endif
@@ -107,7 +108,7 @@ main (void)
   paging_init ();
 
   /* Initialise hashmaps*/
-  tid_thread_map_init();
+  
 
   
   /* Initialise thread table */

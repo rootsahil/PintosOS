@@ -22,13 +22,10 @@ process_execute (const char *file_name)
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
   fn_copy = palloc_get_page (PAL_USER | PAL_ZERO);
-  struct semaphore load_sema; 
-  sema_init(&load_sema, 0);
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
 
-  *(struct semaphore**)(fn_copy + PGSIZE - sizeof(struct semaphore*)) = &load_sema; // Store the load semaphore on the page
   char *save_ptr;
   char *program_name = strtok_r(file_name, " ", &save_ptr);  // UTA: can i modify the original string?
 
@@ -36,16 +33,19 @@ process_execute (const char *file_name)
     Start process will call strtok_r to obtain each space-separated word
     This will modify the string in place, ie fn_copy 
   */
+  // thread_create will insert a child_parent entry
   tid = thread_create (program_name, PRI_DEFAULT, start_process, fn_copy);
+  struct child_parent_entry *entry = child_parent_map_find(tid);
+  sema_init(&entry->load_sema, 0);
+
   if (tid == TID_ERROR){
     palloc_free_page (fn_copy); 
     return tid;
   }
   else 
   /* Wait until the thread has loaded the process's ELF */
-    sema_down(&load_sema);
+    sema_down(&entry->load_sema);
   
-  struct child_parent_entry *entry = child_parent_map_find(tid);
   if (!entry->child_has_loaded)
     return TID_ERROR;
 
@@ -62,8 +62,7 @@ static void
 start_process (void *file_name_)
 {
   // file_name_ is a pointer to a page
-  void *end_of_page = file_name_ + PGSIZE - sizeof(struct semaphore*);
-  struct semaphore *load_sema = *(struct semaphore **) end_of_page; 
+  void *end_of_page = file_name_ + PGSIZE;
   char *file_name = file_name_;
   struct intr_frame if_;
   bool success;
@@ -81,12 +80,14 @@ start_process (void *file_name_)
      Wakes load_sema up to indicate that the program has attempted loading.
   */
   success = load (program_name, &if_.eip, &if_.esp);
-  thread_current()->is_loaded = success;
-  sema_up(load_sema);
-
+  struct child_parent_entry *entry = child_parent_map_find(thread_current()->tid);
+  if (entry){
+    entry->child_has_loaded = true;
+    sema_up(&entry->load_sema);
+  }
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
-  hex_dump(esp, esp, PHYS_BASE - esp, true);
+  // hex_dump(esp, esp, PHYS_BASE - esp, true);
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
@@ -143,7 +144,7 @@ start_process (void *file_name_)
   esp -= sizeof(void *);
   *(uint32_t *)esp = 0; 
 
-  hex_dump(esp, esp, PHYS_BASE - esp, true);
+  // hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
 
@@ -217,8 +218,24 @@ process_exit (void)
 {
   struct thread *cur = thread_current ();
   uint32_t *pd;
+    struct child_parent_entry *entry = child_parent_map_find(cur->tid);
+  if (entry){
+    entry->child_has_exited = true;
+    sema_up(&entry->wait_sema);
+  }
 
-
+  //deletes child_parent_entries for every child that cur has 
+  // struct list_elem *e;
+  // while (!list_empty(&cur->child_list)){
+  //   printf("%s %x\n", cur->name, &cur->child_list);
+  //   struct list_elem *e = list_pop_front(&cur->child_list);
+  //   if (e != NULL) {
+  //     struct thread *child_thread = list_entry(e, struct thread, elem);
+  //     if (child_thread != NULL) {
+  //       child_parent_map_delete(child_thread->tid);
+  //     }
+  //   }
+  // }
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;
@@ -235,17 +252,7 @@ process_exit (void)
       pagedir_activate (NULL);
       pagedir_destroy (pd);
     }
-  struct child_parent_entry *entry = child_parent_map_find(cur->tid);
-  entry->child_has_exited = true;
-  sema_up(&entry->wait_sema);
 
-  //deletes child_parent_entries for every child that cur has 
-  struct list_elem *e;
-  for (e = list_begin(&cur->child_list); e != list_end(&cur->child_list); e = list_next(e)){
-    struct child *child_cur = list_entry(e, struct child, elem);
-    child_parent_map_delete(child_cur->child_tid);
-    // TODO -> need to remove children from parents' child list
-  }
 }
 
 /* Sets up the CPU for running user code in the current

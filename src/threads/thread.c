@@ -1,5 +1,3 @@
-// #define DEBUG
-
 #include "threads/thread.h"
 
 /* Random value for struct thread's `magic' member.
@@ -110,7 +108,6 @@ thread_init (void)
 void
 thread_start (void) 
 {
-  tid_thread_map_insert(initial_thread->tid, initial_thread);
   /* Create the idle thread. */
   struct semaphore idle_started;
   sema_init (&idle_started, 0);
@@ -196,17 +193,15 @@ thread_create (const char *name, int priority,
   t = palloc_get_page (PAL_ZERO);
   if (t == NULL)
     return TID_ERROR;
-
+  struct thread *parent = thread_current();
   /* Initialize thread. */
-  init_thread (t, name, priority, thread_current()->recent_cpu, thread_get_nice());
+  init_thread (t, name, priority, parent->recent_cpu, thread_get_nice());
   tid = t->tid = allocate_tid ();
   #ifdef USERPROG
   if (t != initial_thread){
-    child_parent_map_insert(tid, thread_current()->tid);
+    child_parent_map_insert(tid, parent->tid);
   }
-  struct child child_struct;
-  child_struct.child_tid = tid;
-  list_push_front(&thread_current()->child_list, &(child_struct.elem));
+  list_push_front(&thread_current()->child_list, &(t->child_elem));
   #endif
 
 
@@ -617,9 +612,6 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   list_push_back (&all_list, &t->allelem);
   #ifdef USERPROG
   t->next_fd = 2;
-  if (t != initial_thread){
-    tid_thread_map_insert(t->tid, t);
-  }
   list_init(&t->child_list);
 
   #endif 

@@ -19,8 +19,8 @@ typedef int tid_t;
 #include "lib/fixed-point.h"
 #ifdef USERPROG
 #include "userprog/process.h"
-#include "userprog/hashmaps/tid_thread_map.h"
-#include "userprog/hashmaps/child_parent_map.h"
+#include "userprog/tid_thread_map.h"
+#include "userprog/child_parent_map.h"
 #endif
 
 
@@ -47,11 +47,6 @@ enum thread_status
 #define PRI_MAX 63                      /* Highest priority. */
 #define PRI_NO_DONATIONS -1             /* No priority donations */
 
-/*struct for tracking children of a thread*/
-struct child {
-   struct list_elem elem;
-   tid_t child_tid;
-};
 
 /* A kernel thread or user process.
 
@@ -137,15 +132,15 @@ struct thread
    fixed_point_t recent_cpu; 
 
 #ifdef USERPROG
-    /* Owned by userprog/process.c. */
-    uint32_t *pagedir;                  /* Page directory. */
-    struct hash fd_table;               /* Maps fd to file*/
-    int next_fd; 
-    bool is_loaded;
-    // IODO: should be removed 
-    struct list child_list; //list to keep track of children
-    //
-   
+   /* Owned by userprog/process.c. */
+   uint32_t *pagedir;                  /* Page directory. */
+   struct hash fd_table;               /* Maps fd to file*/
+   int next_fd; 
+   bool is_loaded;
+   // IODO: should be removed 
+   struct list child_list; //list to keep track of children
+   struct list_elem child_elem; // child_elem is put into child list
+
 
 #endif
 
