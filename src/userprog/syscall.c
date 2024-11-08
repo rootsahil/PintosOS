@@ -52,7 +52,6 @@ static bool get_arguments(struct intr_frame *f, void **args, int n) {
   for (int i = 0; i < n; i++) {
     void *arg_ptr = (void *) ((char *) f->esp + 4 * (i+1));
 
-    //CHECK IF ARG_PTR IS VALID - IMPLEMENT LATER TODO
     if (!safe_access(arg_ptr)){
       return false;
     }
@@ -72,6 +71,7 @@ syscall_handler (struct intr_frame *f UNUSED)
   if (!safe_access(f->esp)){
     sys_exit(-1);
   }
+
   int syscall_number = *((int*)f->esp);
   
   switch(syscall_number){
@@ -101,7 +101,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         int pid = (int)args[0];
-        f->eax = process_wait(pid);
+        f->eax = sys_wait(pid);
       }
       break;
     }
@@ -109,7 +109,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         const char *file = (const char *) args[0];
-        f->eax = (uint32_t) process_execute(file);
+        f->eax = (uint32_t) sys_exec(file);
       }
       break;
     }
@@ -118,7 +118,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       if (get_arguments(f, args, 2)){
         const char *file = (const char *) args[0];
         unsigned initial_size = (unsigned) args[1];
-        f->eax = filesys_create(file, initial_size);
+        f->eax = sys_create(file, initial_size);
       }
       break;
     }
@@ -126,7 +126,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         const char *file = (const char *) args[0];
-        f->eax = filesys_remove(file);
+        f->eax = sys_remove(file);
       }
       break;
     }
@@ -134,7 +134,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         const char *file = (const char *) args[0];
-        f->eax = file_open(file);
+        f->eax = sys_open(file);
       }
       break;
     }
@@ -142,7 +142,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         int fd = (int) args[0];
-        f->eax = file_length(fd);
+        f->eax = sys_filesize(fd);
       }
       break;
     }
@@ -152,7 +152,7 @@ syscall_handler (struct intr_frame *f UNUSED)
         int fd = (int) args[0];
         void *buffer = (void *) args[1];
         unsigned size = (unsigned) args[2];
-        f->eax = file_read(fd, buffer, size);
+        f->eax = sys_read(fd, buffer, size);
       }
       break;
     }
@@ -161,7 +161,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       if (get_arguments(f, args, 2)){
         int fd = (int) args[0];
         unsigned position = (unsigned) args[1];
-        file_seek(fd, position);
+        sys_seek(fd, position);
       }
       break;
     }
@@ -169,7 +169,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         int fd = (int) args[0];
-        f->eax = file_tell(fd);
+        f->eax = sys_tell(fd);
       }
       break;
     }
@@ -177,7 +177,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         int fd = (int) args[0];
-        file_close(fd);
+        sys_close(fd);
       }
       break;
     }
@@ -190,6 +190,17 @@ static void sys_exit(int status) {
   struct thread *cur = thread_current();
   child_parent_map_find(cur->tid)->child_exit_status = status;
   printf("%s: exit(%i)\n", cur->name, status);
+
+  // restoring write access for all opened files. 
+
+  struct hash_iterator i;
+
+      hash_first (&i, &cur->fd_table);
+      while (hash_next (&i))
+        {
+          struct file_entry *f_entry = hash_entry (hash_cur (&i), struct file_entry, hash_elem);
+          file_allow_write(f_entry->file); 
+        }
 
   thread_exit(); 
 }
@@ -214,7 +225,6 @@ static int sys_write(int fd, const void *buffer, unsigned size){
     }
     
   }
-  //TODO - further fds
   struct file* file = get_file(fd);
   if (file){
     int bytes_written = file_write(file, buffer, size);
@@ -232,7 +242,7 @@ static void sys_halt (void){
 }
 
 static int sys_wait (pid_t child_pid){
-  return process_wait(child_pid); // TODO 
+  return process_wait(child_pid); 
 }
 
 /* Executes a process and waits for it's ELF to be loaded. 
@@ -258,14 +268,6 @@ static bool sys_remove(const char *file_name) {
   if (file_name == NULL) {
     sys_exit(-1);
   }
-  /*
-    Implement UNIX remove semantics
-    Will only remove the file once all processes have closed their file descriptor for this file.
-    A file may be opened by many processes.
-    We need to keep track file_name -> List of processes
-    Could possibly use a hashtable 
-    TODO 
-  */ 
   struct file_entry f_entry;
   return filesys_remove(file_name); 
 }
@@ -316,20 +318,16 @@ static void sys_seek(int fd, unsigned position) {
   // change next byte to be read/written in fd to position. 
 
   struct file *f = get_file(fd);
-  
-  if (f == NULL) {
-    return -1; 
-  }
-
-  return file_seek(fd, position); 
+  file_seek(fd, position); 
 
 }
 
 static unsigned sys_tell(int fd) {
   
   struct file *f = get_file(fd);
-  if (f == NULL){
 
+  if (f == NULL){
+    return -1; 
   }
 
   // null-check assertion done by file_tell()
@@ -339,15 +337,24 @@ static unsigned sys_tell(int fd) {
 
 static void sys_close(int fd){
   struct file *f = get_file(fd);
-  if (f){
+  if (f != NULL){
     file_close(fd); 
   }
 }
+
 static int sys_open(const char *file_name){
   struct thread* cur = thread_current();
   if (file_name == NULL)
     return -1;
   struct file *file = filesys_open(file);
+
+  if (!safe_access(file)) {
+    sys_exit(-1); 
+    return; 
+  }
+
+  file_deny_write(file); 
+
   int fd = cur->next_fd++;  
   int index = fd - FIRST_FD;
 
@@ -358,6 +365,9 @@ static int sys_open(const char *file_name){
   strlcpy(f_entry->file_name, file_name, PGSIZE);
   // Add file to fd table;
   hash_insert(&cur->fd_table, &f_entry->hash_elem);
+
+  file_allow_write(file);
+
   
 }
 
@@ -369,7 +379,7 @@ bool safe_access(void *pointer){
       is_user_vaddr(pointer) && // Valid user address
       pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
       return true;
-  // TODO: release lock and free memory 
+  
   sys_exit(-1);
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page

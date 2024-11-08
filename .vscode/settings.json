@@ -19,7 +19,17 @@
         "syscall.h": "c",
         "chrono": "c",
         "child_parent_map.h": "c",
-        "hash.h": "c"
+        "hash.h": "c",
+        "bitset": "c",
+        "string": "c",
+        "vector": "c",
+        "memory": "c",
+        "optional": "c",
+        "string_view": "c",
+        "system_error": "c",
+        "variant": "c",
+        "__locale": "c",
+        "cstdint": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

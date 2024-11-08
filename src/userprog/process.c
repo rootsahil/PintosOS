@@ -234,9 +234,10 @@ process_exit (void)
   //     struct thread *child_thread = list_entry(e, struct thread, elem);
   //     if (child_thread != NULL) {
   //       child_parent_map_delete(child_thread->tid);
-  //     }
+  //     } //TODO instead of list to thread have list to tid 
   //   }
   // }
+  
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;
