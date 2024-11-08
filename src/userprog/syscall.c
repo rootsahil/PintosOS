@@ -49,20 +49,16 @@ syscall_init (void)
 }
 
 static bool get_arguments(struct intr_frame *f, void **args, int n) {
+  // printf("GETTING ARGS\n");
   for (int i = 0; i < n; i++) {
-    void *arg_ptr = (void *) ((char *) f->esp + 4 * (i+1));
-
-    //CHECK IF ARG_PTR IS VALID - IMPLEMENT LATER TODO
+    void *arg_ptr = f->esp + 4 * (i + 1);
+    // printf("%x ", arg_ptr);
     if (!safe_access(arg_ptr)){
       return false;
     }
-
-    args[i] = *(void **)arg_ptr;
-    
-  }
-  
+    args[i] = *(void **) arg_ptr; 
+  }  
   return true; 
-
 }
 
 
@@ -82,7 +78,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_EXIT:{
       void *args[1];
       if (get_arguments(f, args, 1)) {
-        int status = (int)(uintptr_t) args[0];
+        int status = (int) args[0];
         sys_exit(status);
       }
       break;
@@ -90,9 +86,9 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_WRITE:{
       void *args[3];
       if (get_arguments(f, args, 3)) {
-          int fd = (int)args[0];
+          int fd = (int) args[0];
           const void *buffer = (const void *) args[1];
-          unsigned size = (unsigned)(uintptr_t) args[2]; 
+          unsigned size = (unsigned) args[2]; 
           f->eax = sys_write(fd, buffer, size);
       }
       break;
@@ -100,7 +96,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_WAIT:{
       void *args[1];
       if (get_arguments(f, args, 1)){
-        int pid = (int)args[0];
+        int pid = *(int*)args[0];
         f->eax = process_wait(pid);
       }
       break;
@@ -116,9 +112,13 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_CREATE:{
       void *args[2];
       if (get_arguments(f, args, 2)){
+      // printf("CREATE\n");
+      //   hex_dump(f->esp, f->esp, PHYS_BASE - f->esp, true);
+      //   hex_dump(args, args, 8, true);
         const char *file = (const char *) args[0];
+        // printf("FILE: %s\n", file);
         unsigned initial_size = (unsigned) args[1];
-        f->eax = filesys_create(file, initial_size);
+        f->eax = sys_create(file, initial_size);
       }
       break;
     }
@@ -126,7 +126,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         const char *file = (const char *) args[0];
-        f->eax = filesys_remove(file);
+        f->eax = sys_remove(file);
       }
       break;
     }
@@ -134,50 +134,50 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       if (get_arguments(f, args, 1)){
         const char *file = (const char *) args[0];
-        f->eax = file_open(file);
+        f->eax = sys_open(file);
       }
       break;
     }
     case SYS_FILESIZE:{
       void *args[1];
       if (get_arguments(f, args, 1)){
-        int fd = (int) args[0];
-        f->eax = file_length(fd);
+        int fd = *(int*) args[0];
+        f->eax = sys_filesize(fd);
       }
       break;
     }
     case SYS_READ:{
       void *args[3];
       if (get_arguments(f, args, 3)){
-        int fd = (int) args[0];
+        int fd = *(int*) args[0];
         void *buffer = (void *) args[1];
-        unsigned size = (unsigned) args[2];
-        f->eax = file_read(fd, buffer, size);
+        unsigned size = *(unsigned*) args[2];
+        f->eax = sys_read(fd, buffer, size);
       }
       break;
     }
     case SYS_SEEK:{
       void *args[2];
       if (get_arguments(f, args, 2)){
-        int fd = (int) args[0];
-        unsigned position = (unsigned) args[1];
-        file_seek(fd, position);
+        int fd = *(int*) args[0];
+        unsigned position = *(unsigned*) args[1];
+        sys_seek(fd, position);
       }
       break;
     }
     case SYS_TELL:{
       void *args[1];
       if (get_arguments(f, args, 1)){
-        int fd = (int) args[0];
-        f->eax = file_tell(fd);
+        int fd = *(int*) args[0];
+        f->eax = sys_tell(fd);
       }
       break;
     }
     case SYS_CLOSE:{
       void *args[1];
       if (get_arguments(f, args, 1)){
-        int fd = (int) args[0];
-        file_close(fd);
+        int fd = *(int*) args[0];
+        sys_close(fd);
       }
       break;
     }

@@ -144,7 +144,7 @@ start_process (void *file_name_)
   esp -= sizeof(void *);
   *(uint32_t *)esp = 0; 
 
-  // hex_dump(esp, esp, PHYS_BASE - esp, true);
+  hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
 
@@ -224,7 +224,8 @@ process_exit (void)
     entry->child_has_exited = true;
     sema_up(&entry->wait_sema);
   }
-
+  //TODO unccomment and add to child parent map.h
+  parent_tidy(cur->tid);
   //deletes child_parent_entries for every child that cur has 
   // struct list_elem *e;
   // while (!list_empty(&cur->child_list)){
