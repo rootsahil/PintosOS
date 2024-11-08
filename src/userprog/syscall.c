@@ -186,6 +186,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       sys_exit(-1);
   }
 }
+
 static void sys_exit(int status) {
   //use child parent map to update exit status
   struct thread *cur = thread_current();

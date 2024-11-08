@@ -87,7 +87,7 @@ start_process (void *file_name_)
   }
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
-  // hex_dump(esp, esp, PHYS_BASE - esp, true);
+ 
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
