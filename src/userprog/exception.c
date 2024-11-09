@@ -84,16 +84,7 @@ kill (struct intr_frame *f)
    child_parent_map_find(cur->tid)->child_is_terminated_by_kernel = true;
 
    
-  struct hash_iterator i;
-
-   hash_first (&i, &cur->fd_table);
-   while (hash_next (&i))
-   {
-      struct fd_entry *f_entry = hash_entry (hash_cur (&i), struct fd_entry, hash_elem);
-      file_allow_write(f_entry->file); 
-   }
-
-   intr_set_level(old_level);
+   fd_table_destroy(cur);
    
   switch (f->cs)
     {

@@ -60,7 +60,6 @@ struct file *fd_table_find(struct thread *t, int fd) {
 
     return NULL;  // Return NULL if the fd is not found
 }
-
 // Deletes the fd-file mapping for a given fd in the thread's FD table
 void fd_table_delete(struct thread *t, int fd) {
 
@@ -79,15 +78,15 @@ void fd_table_delete(struct thread *t, int fd) {
 
 // Destroys the entire FD table for the given thread, freeing all entries
 void fd_table_destroy(struct thread *t) {
-
     struct hash_iterator it;
     hash_first(&it, &t->fd_table);
 
     while (hash_next(&it)) {
         struct fd_entry *entry = hash_entry(hash_cur(&it), struct fd_entry, hash_elem);
         file_close(entry->file);  // Close each open file
-        free(entry);  // Free each entry in the hash table
     }
 
-    hash_clear(&t->fd_table, NULL);  // Clear the hash table itself
+
+
+    hash_destroy(&t->fd_table, NULL);  // Clear the hash table itself
 }

@@ -194,14 +194,7 @@ static void sys_exit(int status) {
 
   // restoring write access for all opened files. 
 
-  struct hash_iterator i;
-
-  hash_first (&i, &cur->fd_table);
-  while (hash_next (&i))
-    {
-      struct fd_entry *f_entry = hash_entry (hash_cur (&i), struct fd_entry, hash_elem);
-      file_allow_write(f_entry->file); 
-    }
+  fd_table_destroy(cur);
 
   thread_exit(); 
 }
