@@ -25,10 +25,16 @@ process_execute (const char *file_name)
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
-
-  char *save_ptr;
-  char *program_name = strtok_r(file_name, " ", &save_ptr);  // UTA: can i modify the original string?
-
+  
+  int i;
+  for (i=0; file_name[i] != ' ' && file_name[i] != '\0'; i++){
+  }
+  char program_name[i];
+  for (int j = 0; j < i; j++) {
+    program_name[j] = file_name[j];
+  }
+  program_name[i] = '\0'; 
+  
   /* Create a new thread to execute FILE_NAME. 
     Start process will call strtok_r to obtain each space-separated word
     This will modify the string in place, ie fn_copy 
