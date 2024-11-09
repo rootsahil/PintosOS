@@ -269,7 +269,6 @@ static bool sys_remove(const char *file_name) {
   if (file_name == NULL) {
     sys_exit(-1);
   }
-  struct file_entry f_entry;
   return filesys_remove(file_name); 
 }
 
@@ -352,7 +351,7 @@ static int sys_open(const char *file_name){
     return -1;
   }
   file_deny_write(file);
-  fd_table_insert(cur, file);  
+  return fd_table_insert(cur, file);  
 }
 
 /*checks if memory can be accessed, if not, 
@@ -367,31 +366,4 @@ safe_access(void *pointer){
   sys_exit(-1);
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page
-}
-
-static unsigned file_hash_func (const struct hash_elem *e, void *aux UNUSED){
-  struct file_entry *file_entry = hash_entry(e, struct file_entry, hash_elem);
-  return hash_string(file_entry->file_name);
-}
-
-static unsigned file_less_func (const struct hash_elem *a, 
-                                const struct hash_elem *b,
-                                void *aux UNUSED)
-{
-  struct file_entry* f_a = hash_entry(a, struct file_entry, hash_elem);
-  struct file_entry* f_b = hash_entry(b, struct file_entry, hash_elem);
-  return f_a->fd < f_b->fd;
-}
-
-static struct file* get_file(int fd){
-  struct file_entry f_entry;
-  f_entry.fd = fd;
-
-  struct hash_elem *elem = hash_find(&thread_current()->fd_table, &f_entry.hash_elem);
-  if (elem != NULL){
-    struct file_entry *f_entry = hash_entry(elem, struct file_entry, hash_elem);
-
-    return f_entry->file;
-  }
-  return NULL;
 }

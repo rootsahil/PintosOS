@@ -33,7 +33,7 @@ void fd_table_init(struct thread *t) {
 }
 
 // Inserts a new fd-file mapping into the thread's FD table
-void fd_table_insert(struct thread *t, struct file *file) {
+int fd_table_insert(struct thread *t, struct file *file) {
 
     struct fd_entry *entry = malloc(sizeof(struct fd_entry));
     ASSERT (entry);
