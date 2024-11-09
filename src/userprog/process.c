@@ -36,7 +36,6 @@ process_execute (const char *file_name)
   // thread_create will insert a child_parent entry
   tid = thread_create (program_name, PRI_DEFAULT, start_process, fn_copy);
   struct child_parent_entry *entry = child_parent_map_find(tid);
-  sema_init(&entry->load_sema, 0);
 
   if (tid == TID_ERROR){
     palloc_free_page (fn_copy); 
@@ -189,8 +188,9 @@ process_wait (tid_t child_tid)
     return -1;
   }
   if (entry->child_has_exited){
+    int status = entry->child_exit_status;
     child_parent_map_delete(child_tid);
-    return entry->child_exit_status;
+    return status;
   }
   if (entry->child_has_waited){
     return -1;
@@ -219,25 +219,12 @@ process_exit (void)
 {
   struct thread *cur = thread_current ();
   uint32_t *pd;
-    struct child_parent_entry *entry = child_parent_map_find(cur->tid);
+  struct child_parent_entry *entry = child_parent_map_find(cur->tid);
   if (entry){
     entry->child_has_exited = true;
     sema_up(&entry->wait_sema);
   }
-  //TODO unccomment and add to child parent map.h   ss
-  parent_tidy(cur->tid);
-  //deletes child_parent_entries for every child that cur has 
-  // struct list_elem *e;
-  // while (!list_empty(&cur->child_list)){
-  //   printf("%s %x\n", cur->name, &cur->child_list);
-  //   struct list_elem *e = list_pop_front(&cur->child_list);
-  //   if (e != NULL) {
-  //     struct thread *child_thread = list_entry(e, struct thread, elem);
-  //     if (child_thread != NULL) {
-  //       child_parent_map_delete(child_thread->tid);
-  //     } //TODO instead of list to thread have list to tid 
-  //   }
-  // }
+  // parent_tidy(cur);
   
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */

@@ -72,6 +72,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[1];
       get_arguments(f, args, 1);
       int status = (int) args[0];
+      f->eax = status;
       sys_exit(status);
       
       break;
@@ -190,6 +191,7 @@ static void sys_exit(int status) {
   //use child parent map to update exit status
   struct thread *cur = thread_current();
   child_parent_map_find(cur->tid)->child_exit_status = status;
+  
   printf("%s: exit(%i)\n", cur->name, status);
 
   // restoring write access for all opened files. 

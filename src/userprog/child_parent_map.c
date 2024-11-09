@@ -51,6 +51,7 @@ void child_parent_map_insert(tid_t child_id, tid_t parent_id) {
     entry->child_has_waited = false;
     entry->child_exit_status = 0; // TODO: WHAT IS INITIAL EXIT STATUS????
     entry->child_has_exited = false;
+    sema_init(&entry->load_sema, 0);
     sema_init(&entry->wait_sema, 0);
 
     
