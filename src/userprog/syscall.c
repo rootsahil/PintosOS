@@ -226,11 +226,15 @@ static int sys_write(int fd, const void *buffer, unsigned size){
     }
     
   }
+
   struct file* file = fd_table_find(thread_current(), fd);
   if (file){
-    int bytes_written = file_write(file, buffer, size);
+    file_allow_write(file);
+    off_t bytes_written = file_write(file, buffer, size);
+    file_deny_write(file); 
     return bytes_written;  
   }
+
   return -1;
 }
 
@@ -338,7 +342,7 @@ static unsigned sys_tell(int fd) {
 static void sys_close(int fd){
   struct file *f = fd_table_find(thread_current(), fd);
   if (f != NULL){
-    file_close(fd); 
+    file_close(f); 
   }
 }
 
