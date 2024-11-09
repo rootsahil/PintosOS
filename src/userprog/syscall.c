@@ -205,7 +205,6 @@ static void sys_exit(int status) {
 
   thread_exit(); 
 }
-
 static int sys_write(int fd, const void *buffer, unsigned size){
   if (fd == SYSTEM_CONSOLE) {
     if (size <= MAX_CONSOLE_WRITE_SIZE) {
@@ -342,7 +341,7 @@ static unsigned sys_tell(int fd) {
 static void sys_close(int fd){
   struct file *f = fd_table_find(thread_current(), fd);
   if (f != NULL){
-    file_close(f); 
+    fd_table_delete(thread_current(), fd);
   }
 }
 
