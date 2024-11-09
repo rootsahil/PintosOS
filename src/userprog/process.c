@@ -224,7 +224,8 @@ process_exit (void)
     entry->child_has_exited = true;
     sema_up(&entry->wait_sema);
   }
-  //TODO unccomment and add to child parent map.h
+  printf("");
+  //TODO unccomment and add to child parent map.h   ss
   parent_tidy(cur->tid);
   //deletes child_parent_entries for every child that cur has 
   // struct list_elem *e;

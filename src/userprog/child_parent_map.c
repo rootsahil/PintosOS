@@ -35,7 +35,6 @@ static bool child_parent_less(const struct hash_elem *elem_x, const struct hash_
     return x->child_id < y ->child_id;
 
 }
-
 void child_parent_map_init(void) {
     hash_init(&child_parent_map, child_parent_hash, child_parent_less, NULL);
 }

@@ -20,13 +20,6 @@ typedef int mapid_t;
 #define EXIT_SUCCESS 0          /* Successful execution. */
 #define EXIT_FAILURE 1          /* Unsuccessful execution. */
 
-struct file_entry{ 
-  struct hash_elem hash_elem;
-  struct file *file;
-  char *file_name;
-  int fd; 
-};
-
 
 
 /* Tasks 2 and later. */

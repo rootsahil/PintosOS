@@ -199,7 +199,7 @@ static void sys_exit(int status) {
   hash_first (&i, &cur->fd_table);
   while (hash_next (&i))
     {
-      struct file_entry *f_entry = hash_entry (hash_cur (&i), struct file_entry, hash_elem);
+      struct fd_entry *f_entry = hash_entry (hash_cur (&i), struct fd_entry, hash_elem);
       file_allow_write(f_entry->file); 
     }
 
@@ -348,25 +348,12 @@ static int sys_open(const char *file_name){
   if (file_name == NULL)
     return -1;
   struct file *file = filesys_open(file_name);
-  safe_access(file);
+  if (file == NULL){
+    return -1;
+  }
   file_deny_write(file);
-  int fd = cur->next_fd++;  
-
-  int index = fd - FIRST_FD;
-
-  struct file_entry *f_entry = malloc(sizeof(struct file_entry));
-  f_entry->fd = fd; 
-  f_entry->file = file;
-  f_entry->file_name = malloc(sizeof (char *));
-  strlcpy(f_entry->file_name, file_name, PGSIZE);
-  // Add file to fd table;
-  fd_table_insert(cur, file);
-
-  file_allow_write(file);
-
-  
+  fd_table_insert(cur, file);  
 }
-
 
 /*checks if memory can be accessed, if not, 
 terminates current process and frees its resources*/
