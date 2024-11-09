@@ -144,7 +144,7 @@ start_process (void *file_name_)
   esp -= sizeof(void *);
   *(uint32_t *)esp = 0; 
 
-  hex_dump(esp, esp, PHYS_BASE - esp, true);
+  // hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
 

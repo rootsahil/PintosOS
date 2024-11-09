@@ -47,27 +47,21 @@ syscall_init (void)
   hash_init(&cur->fd_table, file_hash_func, file_less_func, NULL);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
-
-static bool get_arguments(struct intr_frame *f, void **args, int n) {
+static void get_arguments(struct intr_frame *f, void **args, int n) {
   // printf("GETTING ARGS\n");
   for (int i = 0; i < n; i++) {
     void *arg_ptr = f->esp + 4 * (i + 1);
-    // printf("%x ", arg_ptr);
-    if (!safe_access(arg_ptr)){
-      return false;
-    }
+    safe_access(arg_ptr);
     args[i] = *(void **) arg_ptr; 
   }  
-  return true; 
 }
 
 
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  if (!safe_access(f->esp)){
-    sys_exit(-1);
-  }
+  safe_access(f->esp);
+
   int syscall_number = *((int*)f->esp);
   
   switch(syscall_number){
@@ -77,108 +71,115 @@ syscall_handler (struct intr_frame *f UNUSED)
     }
     case SYS_EXIT:{
       void *args[1];
-      if (get_arguments(f, args, 1)) {
-        int status = (int) args[0];
-        sys_exit(status);
-      }
+      get_arguments(f, args, 1);
+      int status = (int) args[0];
+      sys_exit(status);
+      
       break;
     }
     case SYS_WRITE:{
       void *args[3];
-      if (get_arguments(f, args, 3)) {
-          int fd = (int) args[0];
-          const void *buffer = (const void *) args[1];
-          unsigned size = (unsigned) args[2]; 
-          f->eax = sys_write(fd, buffer, size);
-      }
+      get_arguments(f, args, 3);
+      int fd = (int) args[0];
+      safe_access(args[1]);
+      const void *buffer = (const void *) args[1];
+      unsigned size = (unsigned) args[2]; 
+      f->eax = sys_write(fd, buffer, size);
+  
       break;
     }
     case SYS_WAIT:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        int pid = *(int*)args[0];
-        f->eax = process_wait(pid);
-      }
+      get_arguments(f, args, 1);
+      int pid = (int)args[0];
+      f->eax = sys_wait(pid);
+  
       break;
     }
     case SYS_EXEC:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        const char *file = (const char *) args[0];
-        f->eax = (uint32_t) process_execute(file);
-      }
+      get_arguments(f, args, 1);
+      safe_access(args[0]);
+      const char *file = (const char *) args[0];
+      f->eax = (uint32_t) sys_exec(file);
+    
       break;
     }
     case SYS_CREATE:{
       void *args[2];
-      if (get_arguments(f, args, 2)){
+      get_arguments(f, args, 2);
       // printf("CREATE\n");
       //   hex_dump(f->esp, f->esp, PHYS_BASE - f->esp, true);
       //   hex_dump(args, args, 8, true);
-        const char *file = (const char *) args[0];
-        // printf("FILE: %s\n", file);
-        unsigned initial_size = (unsigned) args[1];
-        f->eax = sys_create(file, initial_size);
-      }
+      safe_access(args[0]);
+      const char *file = (const char *) args[0];
+      // printf("FILE: %s\n", file);
+      unsigned initial_size = (unsigned) args[1];
+      f->eax = sys_create(file, initial_size);
+    
       break;
     }
     case SYS_REMOVE:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        const char *file = (const char *) args[0];
-        f->eax = sys_remove(file);
-      }
+      get_arguments(f, args, 1);
+      safe_access(args[0]);
+
+      const char *file = (const char *) args[0];
+      f->eax = sys_remove(file);
+      
       break;
     }
     case SYS_OPEN:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        const char *file = (const char *) args[0];
-        f->eax = sys_open(file);
-      }
+      get_arguments(f, args, 1);
+      safe_access(args[0]);
+      const char *file = (const char *) args[0];
+      f->eax = sys_open(file);
+      
       break;
     }
     case SYS_FILESIZE:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        int fd = *(int*) args[0];
-        f->eax = sys_filesize(fd);
-      }
+      get_arguments(f, args, 1);
+      int fd = (int) args[0];
+      f->eax = sys_filesize(fd);
+    
       break;
     }
     case SYS_READ:{
       void *args[3];
-      if (get_arguments(f, args, 3)){
-        int fd = *(int*) args[0];
-        void *buffer = (void *) args[1];
-        unsigned size = *(unsigned*) args[2];
-        f->eax = sys_read(fd, buffer, size);
-      }
+      get_arguments(f, args, 3);
+      int fd = (int) args[0];
+      safe_access(args[1]);
+      void *buffer = (void *) args[1];
+      unsigned size = (unsigned) args[2];
+      f->eax = sys_read(fd, buffer, size);
+      
       break;
     }
     case SYS_SEEK:{
       void *args[2];
-      if (get_arguments(f, args, 2)){
-        int fd = *(int*) args[0];
-        unsigned position = *(unsigned*) args[1];
-        sys_seek(fd, position);
-      }
+      get_arguments(f, args, 2);
+      int fd = (int) args[0];
+      safe_access(args[1]);
+      unsigned position = *(unsigned*) args[1];
+      sys_seek(fd, position);
+    
       break;
     }
     case SYS_TELL:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        int fd = *(int*) args[0];
-        f->eax = sys_tell(fd);
-      }
+      get_arguments(f, args, 1);
+      int fd = (int) args[0];
+      f->eax = sys_tell(fd);
+      
       break;
     }
     case SYS_CLOSE:{
       void *args[1];
-      if (get_arguments(f, args, 1)){
-        int fd = *(int*) args[0];
-        sys_close(fd);
-      }
+      get_arguments(f, args, 1);
+      int fd = (int) args[0];
+      sys_close(fd);
       break;
     }
     default:
@@ -191,6 +192,14 @@ static void sys_exit(int status) {
   child_parent_map_find(cur->tid)->child_exit_status = status;
   printf("%s: exit(%i)\n", cur->name, status);
 
+  // struct hash_iterator i;
+  // hash_first(&i, &cur->fd_table);
+  // while (hash_next (&i))
+  // {
+  //   struct file_entry *f_entry = hash_entry(hash_cur(&i), struct file_entry, hash_elem);
+  //   file_allow_write(f_entry->file);
+  // }
+  
   thread_exit(); 
 }
 
@@ -317,9 +326,9 @@ static void sys_seek(int fd, unsigned position) {
 
   struct file *f = get_file(fd);
   
-  if (f == NULL) {
-    return -1; 
-  }
+  // if (f == NULL) {
+  //   return -1; 
+  // }
 
   return file_seek(fd, position); 
 
@@ -329,7 +338,7 @@ static unsigned sys_tell(int fd) {
   
   struct file *f = get_file(fd);
   if (f == NULL){
-
+    return -1;
   }
 
   // null-check assertion done by file_tell()
@@ -347,8 +356,11 @@ static int sys_open(const char *file_name){
   struct thread* cur = thread_current();
   if (file_name == NULL)
     return -1;
-  struct file *file = filesys_open(file);
+  struct file *file = filesys_open(file_name);
+  safe_access(file);
+  // file_deny_write(file);
   int fd = cur->next_fd++;  
+
   int index = fd - FIRST_FD;
 
   struct file_entry *f_entry = malloc(sizeof(struct file_entry));
@@ -364,16 +376,16 @@ static int sys_open(const char *file_name){
 
 /*checks if memory can be accessed, if not, 
 terminates current process and frees its resources*/
-bool safe_access(void *pointer){
+void
+safe_access(void *pointer){
   if (pointer != NULL && 
       is_user_vaddr(pointer) && // Valid user address
       pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
-      return true;
+      return;
   // TODO: release lock and free memory 
   sys_exit(-1);
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page
-  return false;
 }
 
 static unsigned file_hash_func (const struct hash_elem *e, void *aux UNUSED){
