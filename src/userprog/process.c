@@ -87,7 +87,7 @@ start_process (void *file_name_)
   }
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
-  // hex_dump(esp, esp, PHYS_BASE - esp, true);
+ 
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
@@ -235,9 +235,10 @@ process_exit (void)
   //     struct thread *child_thread = list_entry(e, struct thread, elem);
   //     if (child_thread != NULL) {
   //       child_parent_map_delete(child_thread->tid);
-  //     }
+  //     } //TODO instead of list to thread have list to tid 
   //   }
   // }
+  
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;

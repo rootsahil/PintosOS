@@ -33,18 +33,14 @@ void fd_table_init(struct thread *t) {
 }
 
 // Inserts a new fd-file mapping into the thread's FD table
-int fd_table_insert(struct thread *t, struct file *file) {
+void fd_table_insert(struct thread *t, struct file *file) {
 
     struct fd_entry *entry = malloc(sizeof(struct fd_entry));
-
-    if (entry != NULL) {  // Check if allocation succeeded
-        entry->fd = t->next_fd++;
-        entry->file = file;
-        hash_insert(&t->fd_table, &entry->hash_elem);
-        return entry->fd;
-    }
-
-    return -1;  // Return -1 if allocation fails
+    ASSERT (entry);
+    entry->fd = t->next_fd++;
+    entry->file = file;
+    hash_insert(&t->fd_table, &entry->hash_elem);
+    return entry->fd;
 }
 
 // Finds the file pointer associated with a given fd in the thread's FD table

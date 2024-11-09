@@ -36,15 +36,14 @@ static void sys_seek(int fd, unsigned position);
 static unsigned sys_tell(int fd);
 
 static void sys_close(int fd);
-
 void
 syscall_init (void) 
 {
   struct thread *cur = thread_current();
-
+  printf("%s\n", cur->name);
   cur->next_fd = FIRST_FD;
   child_parent_map_init();
-  hash_init(&cur->fd_table, file_hash_func, file_less_func, NULL);
+  fd_table_init(cur);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 static void get_arguments(struct intr_frame *f, void **args, int n) {
@@ -186,20 +185,24 @@ syscall_handler (struct intr_frame *f UNUSED)
       sys_exit(-1);
   }
 }
+
 static void sys_exit(int status) {
   //use child parent map to update exit status
   struct thread *cur = thread_current();
   child_parent_map_find(cur->tid)->child_exit_status = status;
   printf("%s: exit(%i)\n", cur->name, status);
 
-  // struct hash_iterator i;
-  // hash_first(&i, &cur->fd_table);
-  // while (hash_next (&i))
-  // {
-  //   struct file_entry *f_entry = hash_entry(hash_cur(&i), struct file_entry, hash_elem);
-  //   file_allow_write(f_entry->file);
-  // }
-  
+  // restoring write access for all opened files. 
+
+  struct hash_iterator i;
+
+  hash_first (&i, &cur->fd_table);
+  while (hash_next (&i))
+    {
+      struct file_entry *f_entry = hash_entry (hash_cur (&i), struct file_entry, hash_elem);
+      file_allow_write(f_entry->file); 
+    }
+
   thread_exit(); 
 }
 
@@ -223,8 +226,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
     }
     
   }
-  //TODO - further fds
-  struct file* file = get_file(fd);
+  struct file* file = fd_table_find(thread_current(), fd);
   if (file){
     int bytes_written = file_write(file, buffer, size);
     return bytes_written;  
@@ -241,7 +243,7 @@ static void sys_halt (void){
 }
 
 static int sys_wait (pid_t child_pid){
-  return process_wait(child_pid); // TODO 
+  return process_wait(child_pid); 
 }
 
 /* Executes a process and waits for it's ELF to be loaded. 
@@ -267,21 +269,13 @@ static bool sys_remove(const char *file_name) {
   if (file_name == NULL) {
     sys_exit(-1);
   }
-  /*
-    Implement UNIX remove semantics
-    Will only remove the file once all processes have closed their file descriptor for this file.
-    A file may be opened by many processes.
-    We need to keep track file_name -> List of processes
-    Could possibly use a hashtable 
-    TODO 
-  */ 
   struct file_entry f_entry;
   return filesys_remove(file_name); 
 }
 
 static int sys_filesize(int fd)
 {
-  struct file *f = get_file(fd);
+  struct file *f = fd_table_find(thread_current(), fd);
 
   if (f == NULL){
     return -1; 
@@ -311,7 +305,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   } 
 
   //for file input
-  struct file *f = get_file(fd);
+  struct file *f = fd_table_find(thread_current(), fd);
 
   if (f == NULL) {
     return -1; 
@@ -324,21 +318,17 @@ static int sys_read(int fd, void *buffer, unsigned size) {
 static void sys_seek(int fd, unsigned position) {
   // change next byte to be read/written in fd to position. 
 
-  struct file *f = get_file(fd);
-  
-  // if (f == NULL) {
-  //   return -1; 
-  // }
-
-  return file_seek(fd, position); 
+  struct file *f = fd_table_find(thread_current(), fd);
+  file_seek(fd, position); 
 
 }
 
 static unsigned sys_tell(int fd) {
   
-  struct file *f = get_file(fd);
+  struct file *f = fd_table_find(thread_current(), fd);
+
   if (f == NULL){
-    return -1;
+    return -1; 
   }
 
   // null-check assertion done by file_tell()
@@ -347,18 +337,19 @@ static unsigned sys_tell(int fd) {
 }
 
 static void sys_close(int fd){
-  struct file *f = get_file(fd);
-  if (f){
+  struct file *f = fd_table_find(thread_current(), fd);
+  if (f != NULL){
     file_close(fd); 
   }
 }
+
 static int sys_open(const char *file_name){
   struct thread* cur = thread_current();
   if (file_name == NULL)
     return -1;
   struct file *file = filesys_open(file_name);
   safe_access(file);
-  // file_deny_write(file);
+  file_deny_write(file);
   int fd = cur->next_fd++;  
 
   int index = fd - FIRST_FD;
@@ -369,7 +360,10 @@ static int sys_open(const char *file_name){
   f_entry->file_name = malloc(sizeof (char *));
   strlcpy(f_entry->file_name, file_name, PGSIZE);
   // Add file to fd table;
-  hash_insert(&cur->fd_table, &f_entry->hash_elem);
+  fd_table_insert(cur, file);
+
+  file_allow_write(file);
+
   
 }
 

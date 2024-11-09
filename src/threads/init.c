@@ -105,10 +105,6 @@ main (void)
   palloc_init (user_page_limit);
   malloc_init ();
   paging_init ();
-
-  /* Initialise hashmaps*/
-  
-
   
   /* Initialise thread table */
   /* Segmentation. */

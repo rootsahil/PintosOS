@@ -199,6 +199,7 @@ thread_create (const char *name, int priority,
   tid = t->tid = allocate_tid ();
   #ifdef USERPROG
   if (t != initial_thread){
+    fd_table_init(t);
     child_parent_map_insert(tid, parent->tid);
   }
   #endif

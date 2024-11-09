@@ -20,7 +20,7 @@ struct fd_entry {
 void fd_table_init(struct thread *t);
 
 // Inserts a new fd-file mapping into the thread's FD table
-int fd_table_insert(struct thread *t, struct file *file);
+void fd_table_insert(struct thread *t, struct file *file);
 
 // Finds the file pointer associated with a given fd in the thread's FD table
 struct file *fd_table_find(struct thread *t, int fd);
