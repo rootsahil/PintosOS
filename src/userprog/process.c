@@ -17,6 +17,7 @@ static bool load (const char *cmdline, void (**eip) (void), void **esp);
 tid_t
 process_execute (const char *file_name) 
 {
+  // safe_access(file_name);
   char *fn_copy;
   tid_t tid;
   /* Make a copy of FILE_NAME.
@@ -87,7 +88,7 @@ start_process (void *file_name_)
   success = load (program_name, &if_.eip, &if_.esp);
   struct child_parent_entry *entry = child_parent_map_find(thread_current()->tid);
   if (entry){
-    entry->child_has_loaded = true;
+    entry->child_has_loaded = success;
     sema_up(&entry->load_sema);
   }
   // Parse arguments and push to stack. Stack should be allocated a page by now.

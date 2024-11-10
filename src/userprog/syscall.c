@@ -191,7 +191,7 @@ static void sys_exit(int status) {
   //use child parent map to update exit status
   struct thread *cur = thread_current();
   child_parent_map_find(cur->tid)->child_exit_status = status;
-  
+
   printf("%s: exit(%i)\n", cur->name, status);
 
   // restoring write access for all opened files. 
@@ -223,6 +223,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
 
   struct file* file = fd_table_find(thread_current(), fd);
   if (file){
+    // TODO: check for executables, something to do with ELF headers. (chatgpt it and ask the UTA) 
     file_allow_write(file);
     off_t bytes_written = file_write(file, buffer, size);
     file_deny_write(file); 
@@ -232,11 +233,8 @@ static int sys_write(int fd, const void *buffer, unsigned size){
   return -1;
 }
 
-/* 
-  Turns off pintos ?  lol
-*/
+
 static void sys_halt (void){
-  // TODO: does power off close all open files? 
   shutdown_power_off();
 }
 
@@ -291,7 +289,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   //for standard input
   if (fd == 0) {
 
-    for (unsigned i; i < size; i++) {
+    for (int i = 0; i < size; i++) {
 
       ((uint8_t *)buffer)[i] = input_getc();
 
@@ -316,7 +314,7 @@ static void sys_seek(int fd, unsigned position) {
   // change next byte to be read/written in fd to position. 
 
   struct file *f = fd_table_find(thread_current(), fd);
-  file_seek(fd, position); 
+  file_seek(f, position); 
 
 }
 
@@ -330,7 +328,7 @@ static unsigned sys_tell(int fd) {
 
   // null-check assertion done by file_tell()
 
-  return file_tell(fd); 
+  return file_tell(f); 
 }
 
 static void sys_close(int fd){

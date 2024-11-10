@@ -87,6 +87,6 @@ void fd_table_destroy(struct thread *t) {
     }
 
 
-
+    // TODO: implement a destructor for hash_destory
     hash_destroy(&t->fd_table, NULL);  // Clear the hash table itself
 }

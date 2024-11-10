@@ -12,5 +12,5 @@
 #include "lib/user/syscall.h"
 #include "hash.h"
 void syscall_init (void);
-
+void safe_access(void *pointer);
 #endif /* userprog/syscall.h */

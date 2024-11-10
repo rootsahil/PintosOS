@@ -34,8 +34,20 @@
         "cstdint": "c",
         "*.inc": "c",
         "__config": "c",
-        "algorithm": "c"
-},
+        "algorithm": "c",
+        "exception": "c",
+        "memory_resource": "c",
+        "iosfwd": "c",
+        "new": "c",
+        "sstream": "c",
+        "stop_token": "c",
+        "streambuf": "c",
+        "format": "c",
+        "print": "c",
+        "atomic": "c",
+        "cstdlib": "c",
+        "locale": "c"
+    },
     "C_Cpp.default.defines": [
 		"USERPROG"
 		// "VM", // uncomment this line when you start Task 3
