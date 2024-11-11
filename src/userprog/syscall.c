@@ -223,10 +223,8 @@ static int sys_write(int fd, const void *buffer, unsigned size){
 
   struct file* file = fd_table_find(thread_current(), fd);
   if (file){
-    // TODO: check for executables, something to do with ELF headers. (chatgpt it and ask the UTA) 
-    file_allow_write(file);
+    // TODO: check for executables, something to do with ELF headers. (chatgpt it and ask the UTA)
     off_t bytes_written = file_write(file, buffer, size);
-    file_deny_write(file); 
     return bytes_written;  
   }
 
@@ -346,7 +344,6 @@ static int sys_open(const char *file_name){
   if (file == NULL){
     return -1;
   }
-  file_deny_write(file);
   return fd_table_insert(cur, file);  
 }
 

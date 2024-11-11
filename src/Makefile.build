@@ -46,6 +46,7 @@ lib_SRC += lib/string.c			# String functions.
 lib_SRC += lib/arithmetic.c		# 64-bit arithmetic for GCC.
 lib_SRC += lib/ustar.c			# Unix standard tar format utilities.
 lib_SRC += lib/fixed-point.c
+lib_SRC += lib/user/syscall.c
 
 # Kernel-specific library code.
 lib/kernel_SRC  = lib/kernel/debug.c	# Debug helpers.
@@ -61,6 +62,9 @@ userprog_SRC += userprog/exception.c	# User exception handler.
 userprog_SRC += userprog/syscall.c	# System call handler.
 userprog_SRC += userprog/gdt.c		# GDT initialization.
 userprog_SRC += userprog/tss.c		# TSS management.
+userprog_SRC += userprog/child_parent_map.c
+userprog_SRC += userprog/fd_table.c
+userprog_SRC += userprog/tid_thread_map.c
 
 # Virtual memory code.
 vm_SRC += devices/swap.c		# Swap block manager.

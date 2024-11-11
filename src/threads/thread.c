@@ -612,7 +612,7 @@ init_thread (struct thread *t, const char *name, int priority, int parent_recent
   list_push_back (&all_list, &t->allelem);
   #ifdef USERPROG
   t->next_fd = 2;
-
+  t->executable = NULL; 
   #endif 
 
   intr_set_level (old_level);

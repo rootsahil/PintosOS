@@ -227,6 +227,11 @@ process_exit (void)
   struct thread *cur = thread_current ();
   uint32_t *pd;
   struct child_parent_entry *entry = child_parent_map_find(cur->tid);
+
+  if (cur->executable != NULL) {
+    file_close(cur->executable);
+  }
+
   if (entry){
     entry->child_has_exited = true;
     sema_up(&entry->wait_sema);
@@ -367,6 +372,9 @@ load (const char *file_name, void (**eip) (void), void **esp)
       goto done; 
     }
 
+  t->executable = file;
+  file_deny_write(file);
+
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
       || memcmp (ehdr.e_ident, "\177ELF\1\1\1", 7)
@@ -450,7 +458,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
-  file_close (file);
+  // file_close (file);
   return success;
 }
 
