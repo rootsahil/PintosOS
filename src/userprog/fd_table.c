@@ -76,6 +76,11 @@ void fd_table_delete(struct thread *t, int fd) {
 
 }
 
+static void fd_entry_destructor(struct hash_elem *e, void *aux) {
+    struct fd_entry *entry = hash_entry(e, struct fd_entry, hash_elem);
+    free(entry); 
+}
+
 // Destroys the entire FD table for the given thread, freeing all entries
 void fd_table_destroy(struct thread *t) {
     struct hash_iterator it;
@@ -88,5 +93,5 @@ void fd_table_destroy(struct thread *t) {
 
 
     // TODO: implement a destructor for hash_destory
-    hash_destroy(&t->fd_table, NULL);  // Clear the hash table itself
+    hash_destroy(&t->fd_table, fd_entry_destructor);  // Clear the hash table itself
 }

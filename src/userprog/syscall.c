@@ -161,8 +161,7 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[2];
       get_arguments(f, args, 2);
       int fd = (int) args[0];
-      safe_access(args[1]);
-      unsigned position = *(unsigned*) args[1];
+      unsigned position = (unsigned) args[1];
       sys_seek(fd, position);
     
       break;
@@ -218,6 +217,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
       }
       return offset; 
     }
+    return 1;
     
   }
 
