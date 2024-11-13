@@ -62,7 +62,6 @@ syscall_handler (struct intr_frame *f UNUSED)
   safe_access(f->esp);
 
   int syscall_number = *((int*)f->esp);
-  
   switch(syscall_number){
     case SYS_HALT: {
       sys_halt();
@@ -101,8 +100,8 @@ syscall_handler (struct intr_frame *f UNUSED)
       get_arguments(f, args, 1);
       safe_access(args[0]);
       const char *file = (const char *) args[0];
-      f->eax = (uint32_t) sys_exec(file);
-    
+      pid_t pid = sys_exec(file);
+      f->eax = (uint32_t) pid;
       break;
     }
     case SYS_CREATE:{
@@ -184,6 +183,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     default:
       sys_exit(-1);
   }
+  
 }
 
 static void sys_exit(int status) {
@@ -360,3 +360,4 @@ safe_access(void *pointer){
   //thread_exit will release all locks, and then calls 
   //process_exit, which frees the page
 }
+

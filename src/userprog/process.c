@@ -22,7 +22,7 @@ process_execute (const char *file_name)
   tid_t tid;
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
-  fn_copy = palloc_get_page (PAL_USER | PAL_ZERO);
+  fn_copy = malloc(strlen(file_name) + 1);
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
@@ -45,20 +45,19 @@ process_execute (const char *file_name)
   struct child_parent_entry *entry = child_parent_map_find(tid);
 
   if (tid == TID_ERROR){
-    palloc_free_page (fn_copy); 
+    free (fn_copy); 
     return tid;
   }
   else 
   /* Wait until the thread has loaded the process's ELF */
     sema_down(&entry->load_sema);
-  
-  if (!entry->child_has_loaded)
+  entry = child_parent_map_find(tid);
+  if (entry == NULL || !entry->child_has_loaded)
     return TID_ERROR;
 
   // Create the child parent relationship
   return tid;
 }
-
 /* A thread function that loads a user process and starts it
    running. 
    Parses arguments from file_name_
@@ -97,11 +96,8 @@ start_process (void *file_name_)
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
-  char **arg_pointers = (char **) (end_of_page); // Use end of page to store the arguments 
   esp -= len;
   strlcpy(esp, program_name, len); 
-  arg_pointers--;
-  *arg_pointers = esp;
   argc++;
   char *token = strtok_r (NULL, " ", &save_ptr);
 
@@ -113,11 +109,9 @@ start_process (void *file_name_)
       total_length += len;
       esp -= len;
       strlcpy(esp, token, len); 
-      arg_pointers--;
-      *arg_pointers = esp;
       argc++;
     }
-
+  void *start_of_args = esp;
   /* 
     Word-align to nearest 4 bytes
   */ 
@@ -126,18 +120,20 @@ start_process (void *file_name_)
   memset(esp, 0, padding);
   
   /* Add sentinel */
-  esp -= sizeof(char*);
+  esp -= sizeof(void*);
   *(char*) esp = 0;
   /*
     Push addresses of each argument in reverse order
     arg_pointers [start of page  .. argv[argc] ... argv[1] ,argv[0] , end of page]
     arg_pointers ends at argv[argc]
   */
-  for (int i = 0; i < argc; i++) {
-    esp -= sizeof(char *);
-    *(char **)esp = *(arg_pointers + i);
+  while (start_of_args < PHYS_BASE){
+    esp -= sizeof(char*);
+    *(char**) esp = start_of_args;
+  start_of_args += strlen(start_of_args) + 1;
   }
-
+  // At this point you can free filename as its not needed.
+  free(file_name);
   /* Push pointer to the start of arg_pointers in the stack */
   esp -= sizeof(char*);
   *(char**)esp = esp + sizeof(char *);
@@ -154,10 +150,8 @@ start_process (void *file_name_)
   if_.esp = esp;
 
 
-  palloc_free_page (file_name);
   /* If load failed, quit. */
-  if (!success) 
-    thread_exit ();
+
 
   /* Start the user process by simulating a return from an
      interrupt, implemented by intr_exit (in
@@ -220,7 +214,9 @@ process_wait (tid_t child_tid)
   // process_wait(0) -> invalid
 }
 
-/* Free the current process's resources. */
+/* Free the current process's resources.
+   Interrupts are disabled before entering process_exit. 
+ */
 void
 process_exit (void)
 {
@@ -236,8 +232,11 @@ process_exit (void)
     entry->child_has_exited = true;
     sema_up(&entry->wait_sema);
   }
-  // parent_tidy(cur);
-  
+  /*
+    If the parent terminates before the child, the child should be cleaned up.
+    Because process_wait can't ever be called anymore.
+  */
+  parent_tidy(cur);
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;

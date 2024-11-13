@@ -46,7 +46,8 @@
         "print": "c",
         "atomic": "c",
         "cstdlib": "c",
-        "locale": "c"
+        "locale": "c",
+        "palloc.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

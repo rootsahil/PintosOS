@@ -314,6 +314,8 @@ void
 thread_exit (void) 
 {
   ASSERT (!intr_context ());
+  // printf("%s: exit(%d)\n", thread_current()->name);
+  intr_disable ();
 
 #ifdef USERPROG
   process_exit ();
@@ -322,7 +324,6 @@ thread_exit (void)
   /* Remove thread from all threads list, set our status to dying,
      and schedule another process.  That process will destroy us
      when it calls thread_schedule_tail(). */
-  intr_disable ();
   struct thread *t = thread_current();
 
   /* destroying the fd table */

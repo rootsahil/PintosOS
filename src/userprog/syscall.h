@@ -11,6 +11,8 @@
 #include "userprog/child_parent_map.h"
 #include "lib/user/syscall.h"
 #include "hash.h"
+#include "threads/synch.h"
+
 void syscall_init (void);
 void safe_access(void *pointer);
 #endif /* userprog/syscall.h */
