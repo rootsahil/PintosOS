@@ -6,6 +6,8 @@ struct hash child_to_parent;
 
 static thread_func start_process NO_RETURN;
 static bool load (const char *cmdline, void (**eip) (void), void **esp);
+static void push (void **esp, unsigned size, void *value);
+static void push_zeros(void **esp, unsigned size);
 
 /* Starts a new thread running a user program loaded from
    FILENAME.  The new thread may be scheduled (and may even exit)
@@ -96,8 +98,7 @@ start_process (void *file_name_)
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
-  esp -= len;
-  strlcpy(esp, program_name, len); 
+  push(&esp, len, program_name);
   argc++;
   char *token = strtok_r (NULL, " ", &save_ptr);
 
@@ -107,46 +108,41 @@ start_process (void *file_name_)
       // push the tokens onto the stack;      
       int len = strlen(token) + 1;
       total_length += len;
-      esp -= len;
-      strlcpy(esp, token, len); 
+      push(&esp, len, token);
       argc++;
     }
+
   void *start_of_args = esp;
-  /* 
-    Word-align to nearest 4 bytes
-  */ 
+
+  /* Word-align to nearest 4 bytes */ 
   int padding = 4 - total_length % 4;
-  esp -= (padding);
-  memset(esp, 0, padding);
-  
+  push_zeros(&esp, padding);
+
   /* Add sentinel */
-  esp -= sizeof(void*);
-  *(char*) esp = 0;
+  push_zeros(&esp, sizeof(char*));
+
   /*
     Push addresses of each argument in reverse order
     arg_pointers [start of page  .. argv[argc] ... argv[1] ,argv[0] , end of page]
     arg_pointers ends at argv[argc]
   */
   while (start_of_args < PHYS_BASE){
-    esp -= sizeof(char*);
-    *(char**) esp = start_of_args;
+    push(&esp, sizeof(char*), &start_of_args);
     start_of_args += strlen(start_of_args) + 1;
   }
+
   // At this point you can free filename as its not needed.
   free(file_name);
+
   /* Push pointer to the start of arg_pointers in the stack */
-  esp -= sizeof(char*);
-  *(char**)esp = esp + sizeof(char *);
+  char **arg_pointers = (char**) (esp);
+  push(&esp, sizeof(char**), &arg_pointers);
 
   /* Push argc */
-  esp -= sizeof(int);
-  *(int *)esp = argc;
+  push(&esp, sizeof(int), &argc);
 
   /* push fake return address*/
-  esp -= sizeof(void *);
-  *(uint32_t *)esp = 0; 
-
-  // hex_dump(esp, esp, PHYS_BASE - esp, true);
+  push_zeros(&esp, sizeof(void*));
   if_.esp = esp;
 
 
@@ -232,6 +228,8 @@ process_exit (void)
     Because process_wait can't ever be called anymore.
   */
   parent_tidy(cur);
+  // Close all open files
+  fd_table_destroy(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -618,4 +616,26 @@ install_page (void *upage, void *kpage, bool writable)
      address, then map our page there. */
   return (pagedir_get_page (t->pagedir, upage) == NULL
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
+}
+
+static void push(void **esp, unsigned size, void *value){
+  *esp -= size;
+  
+  // Check for stack overflow
+  if (PHYS_BASE - *esp > PGSIZE){
+    thread_exit();
+  }
+  memcpy(*esp, value, size);
+}
+
+static void push_zeros(void **esp, unsigned size) {
+  *esp -= size;
+
+  // Check for stack overflow
+  if (PHYS_BASE - *esp > PGSIZE) {
+    thread_exit();
+  }
+
+  // Set the memory to zeros
+  memset(*esp, 0, size);
 }

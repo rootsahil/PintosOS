@@ -201,9 +201,6 @@ static void sys_exit(int status) {
 
   printf("%s: exit(%i)\n", cur->name, status);
 
-  // Close all open files
-  fd_table_destroy(cur);
-
   thread_exit(); 
 }
 static int sys_write(int fd, const void *buffer, unsigned size){
