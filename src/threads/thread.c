@@ -326,9 +326,6 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   struct thread *t = thread_current();
 
-  /* destroying the fd table */
-
-  // fd_table_destroy(t->fd_table);
 
   while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);

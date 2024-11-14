@@ -1,6 +1,5 @@
 #ifndef USERPROG_SYSCALL_H
 #define USERPROG_SYSCALL_H
-#include "user/syscall.h"
 #include <stdio.h>
 #include <syscall-nr.h>
 #include "threads/interrupt.h"
@@ -12,6 +11,10 @@
 #include "lib/user/syscall.h"
 #include "hash.h"
 #include "threads/synch.h"
+#include "filesys/file.h"
+#include "filesys/inode.h"
+#include "devices/input.h"
+
 
 void syscall_init (void);
 void safe_access(void *pointer);

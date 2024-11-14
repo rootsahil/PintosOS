@@ -4,12 +4,7 @@
 #define MAX_CONSOLE_WRITE_SIZE 512 
 #define FIRST_FD 2
 #define INITIAL_FD_SIZE 2
-
-static unsigned file_hash_func (const struct hash_elem *e, void *aux);
-static unsigned file_less_func (const struct hash_elem *a, 
-                                const struct hash_elem *b,
-                                void *aux);
-static struct file* get_file(int fd);
+static struct lock file_lock;
 static void syscall_handler (struct intr_frame *);
 static void sys_halt(void);
 
@@ -44,6 +39,7 @@ syscall_init (void)
   cur->next_fd = FIRST_FD;
   child_parent_map_init();
   fd_table_init(cur);
+  lock_init(&file_lock);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 static void get_arguments(struct intr_frame *f, void **args, int n) {
@@ -83,8 +79,9 @@ syscall_handler (struct intr_frame *f UNUSED)
       safe_access(args[1]);
       const void *buffer = (const void *) args[1];
       unsigned size = (unsigned) args[2]; 
+      lock_acquire(&file_lock);
       f->eax = sys_write(fd, buffer, size);
-  
+      lock_release(&file_lock);
       break;
     }
     case SYS_WAIT:{
@@ -107,14 +104,12 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_CREATE:{
       void *args[2];
       get_arguments(f, args, 2);
-      // printf("CREATE\n");
-      //   hex_dump(f->esp, f->esp, PHYS_BASE - f->esp, true);
-      //   hex_dump(args, args, 8, true);
       safe_access(args[0]);
       const char *file = (const char *) args[0];
-      // printf("FILE: %s\n", file);
       unsigned initial_size = (unsigned) args[1];
+      lock_acquire(&file_lock);
       f->eax = sys_create(file, initial_size);
+      lock_release(&file_lock);
     
       break;
     }
@@ -124,8 +119,9 @@ syscall_handler (struct intr_frame *f UNUSED)
       safe_access(args[0]);
 
       const char *file = (const char *) args[0];
+      lock_acquire(&file_lock);
       f->eax = sys_remove(file);
-      
+      lock_release(&file_lock);
       break;
     }
     case SYS_OPEN:{
@@ -133,7 +129,10 @@ syscall_handler (struct intr_frame *f UNUSED)
       get_arguments(f, args, 1);
       safe_access(args[0]);
       const char *file = (const char *) args[0];
+      lock_acquire(&file_lock);
       f->eax = sys_open(file);
+      lock_release(&file_lock);
+
       
       break;
     }
@@ -152,8 +151,9 @@ syscall_handler (struct intr_frame *f UNUSED)
       safe_access(args[1]);
       void *buffer = (void *) args[1];
       unsigned size = (unsigned) args[2];
+      lock_acquire(&file_lock);
       f->eax = sys_read(fd, buffer, size);
-      
+      lock_release(&file_lock);
       break;
     }
     case SYS_SEEK:{
@@ -161,23 +161,30 @@ syscall_handler (struct intr_frame *f UNUSED)
       get_arguments(f, args, 2);
       int fd = (int) args[0];
       unsigned position = (unsigned) args[1];
+      lock_acquire(&file_lock);
       sys_seek(fd, position);
-    
+      lock_release(&file_lock);
+
       break;
     }
     case SYS_TELL:{
       void *args[1];
       get_arguments(f, args, 1);
       int fd = (int) args[0];
+      lock_acquire(&file_lock);
       f->eax = sys_tell(fd);
-      
+      lock_release(&file_lock);
+
       break;
     }
     case SYS_CLOSE:{
       void *args[1];
       get_arguments(f, args, 1);
       int fd = (int) args[0];
+      lock_acquire(&file_lock);
       sys_close(fd);
+      lock_release(&file_lock);
+
       break;
     }
     default:
@@ -187,14 +194,14 @@ syscall_handler (struct intr_frame *f UNUSED)
 }
 
 static void sys_exit(int status) {
-  //use child parent map to update exit status
+
+  // Update exit status in parent-child map
   struct thread *cur = thread_current();
   child_parent_map_find(cur->tid)->child_exit_status = status;
 
   printf("%s: exit(%i)\n", cur->name, status);
 
-  // restoring write access for all opened files. 
-
+  // Close all open files
   fd_table_destroy(cur);
 
   thread_exit(); 
@@ -221,9 +228,8 @@ static int sys_write(int fd, const void *buffer, unsigned size){
     
   }
 
-  struct file* file = fd_table_find(thread_current(), fd);
+  struct file *file = fd_table_find(thread_current(), fd);
   if (file){
-    // TODO: check for executables, something to do with ELF headers. (chatgpt it and ask the UTA)
     off_t bytes_written = file_write(file, buffer, size);
     return bytes_written;  
   }
@@ -244,7 +250,6 @@ static int sys_wait (pid_t child_pid){
    Returns -1 if unsuccesful, otherwise returns the process id. 
 */
 static int sys_exec (const char *cmd_line){
-  // UTA: who is the parent process?? is it the kernel ??  
   return process_execute(cmd_line); 
 }
 
@@ -253,7 +258,7 @@ static int sys_exec (const char *cmd_line){
 */
 static bool sys_create(const char *file_name, unsigned int initial_size) {
   if (file_name == NULL) {
-    sys_exit(-1);
+    return false;
   }
   return filesys_create(file_name, initial_size); 
 }
@@ -261,19 +266,19 @@ static bool sys_create(const char *file_name, unsigned int initial_size) {
 static bool sys_remove(const char *file_name) {
 
   if (file_name == NULL) {
-    sys_exit(-1);
+    return false;
   }
   return filesys_remove(file_name); 
 }
 
 static int sys_filesize(int fd)
 {
-  struct file *f = fd_table_find(thread_current(), fd);
+  struct file *file = fd_table_find(thread_current(), fd);
 
-  if (f == NULL){
+  if (file == NULL){
     return -1; 
   } else {
-    return file_length(f); 
+    return file_length(file); 
   }
   
 }  
@@ -281,7 +286,7 @@ static int sys_filesize(int fd)
 static int sys_read(int fd, void *buffer, unsigned size) {
 
   if (buffer == NULL) {
-    sys_exit(-1); 
+    return -1;
   }
 
   //for standard input
@@ -298,14 +303,13 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   } 
 
   //for file input
-  struct file *f = fd_table_find(thread_current(), fd);
+  struct file *file = fd_table_find(thread_current(), fd);
 
-  if (f == NULL) {
+  if (file == NULL) {
     return -1; 
   }
-
-  return file_read(f, buffer, size);    
-
+  off_t bytes_read = file_read(file, buffer, size);
+  return bytes_read;    
 }
 
 static void sys_seek(int fd, unsigned position) {
@@ -318,20 +322,23 @@ static void sys_seek(int fd, unsigned position) {
 
 static unsigned sys_tell(int fd) {
   
-  struct file *f = fd_table_find(thread_current(), fd);
+  struct file *file = fd_table_find(thread_current(), fd);
 
-  if (f == NULL){
+  if (file == NULL){
     return -1; 
   }
 
-  // null-check assertion done by file_tell()
+  // File_tell is specific to the file, not the inode. 
+  // No locks needed.
+  off_t next_byte = file_tell(file);
 
-  return file_tell(f); 
+  return next_byte;
 }
 
 static void sys_close(int fd){
   struct file *f = fd_table_find(thread_current(), fd);
   if (f != NULL){
+    // Deletes the entry and closes the file.
     fd_table_delete(thread_current(), fd);
   }
 }

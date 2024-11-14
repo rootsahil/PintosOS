@@ -130,7 +130,7 @@ start_process (void *file_name_)
   while (start_of_args < PHYS_BASE){
     esp -= sizeof(char*);
     *(char**) esp = start_of_args;
-  start_of_args += strlen(start_of_args) + 1;
+    start_of_args += strlen(start_of_args) + 1;
   }
   // At this point you can free filename as its not needed.
   free(file_name);
@@ -171,47 +171,42 @@ start_process (void *file_name_)
  * or if 
  * process_wait() has already been successfully called for the given TID, 
  * returns -1 immediately, without waiting.
- * 
- * This function will be implemented in task 2.
- * For now, it does nothing.
- * TODO:Currently loops forever */
+ */
 int
 process_wait (tid_t child_tid) 
 {
   struct thread *parent_thread = thread_current();
   struct child_parent_entry *entry = child_parent_map_find(child_tid);
 
-  // If process_wait() already called or
-  // if terminated by kernel, 
-  // or if parent-child relationship doesn't exist in hash table, return -1.
+
+  // Parent-child relationship is not valid
   if (entry == NULL || 
       entry->parent_id != parent_thread->tid) {
     return -1;
   }
+  
+  // Child has already exited
   if (entry->child_has_exited){
     int status = entry->child_exit_status;
     child_parent_map_delete(child_tid);
     return status;
   }
+
+  // Process wait has already been called
   if (entry->child_has_waited){
     return -1;
   }
-  // no exit status known before this point
+
+  // Child has not exited, but parent is waiting
   entry->child_has_waited = true;
   sema_down(&entry->wait_sema); 
-  // exit status known past this point
+  
+  // Child has exited
   // Cleans up the entry and returns
   int child_exit_status = entry->child_exit_status;
   child_parent_map_delete(child_tid);
   return child_exit_status;
 
-  // UTA 
-  // parent thread:
-  // process_wait(0)
-  // process_wait(0)
-
-  // other thread:
-  // process_wait(0) -> invalid
 }
 
 /* Free the current process's resources.
@@ -233,10 +228,11 @@ process_exit (void)
     sema_up(&entry->wait_sema);
   }
   /*
-    If the parent terminates before the child, the child should be cleaned up.
+    If the parent terminates before the child, the children should be cleaned up.
     Because process_wait can't ever be called anymore.
   */
   parent_tidy(cur);
+
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;
