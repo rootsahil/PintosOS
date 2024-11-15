@@ -49,7 +49,7 @@ void child_parent_map_insert(tid_t child_id, tid_t parent_id) {
     entry->child_has_loaded = false;
     entry->child_is_terminated_by_kernel = false;
     entry->child_has_waited = false;
-    entry->child_exit_status = 0; // TODO: WHAT IS INITIAL EXIT STATUS????
+    entry->child_exit_status = 0; 
     entry->child_has_exited = false;
     sema_init(&entry->load_sema, 0);
     sema_init(&entry->wait_sema, 0);
@@ -62,11 +62,11 @@ void child_parent_map_insert(tid_t child_id, tid_t parent_id) {
 
 struct child_parent_entry* child_parent_map_find(tid_t child_id) {
 
-    //we create a temp entry so that we can perform the hash lookup
+    //We create a temp entry so that we can perform the hash lookup
     struct child_parent_entry temp_entry;
     temp_entry.child_id = child_id;
 
-    //hash find takes in a pointer to the hash table as welll as a pointer to the element we're lookin for, and returns a pointer to matching element.
+    //Hash find takes in a pointer to the hash table as welll as a pointer to the element we're lookin for, and returns a pointer to matching element.
     struct hash_elem *e = hash_find(&child_parent_map, &temp_entry.hash_elem);
 
     if (e != NULL) {
@@ -74,7 +74,7 @@ struct child_parent_entry* child_parent_map_find(tid_t child_id) {
         return entry;
     }
 
-    return NULL; // or another error indicator if not found
+    return NULL; // Error indicator if not found
 }
 
 void child_parent_map_delete(tid_t child_id) {
@@ -83,12 +83,12 @@ void child_parent_map_delete(tid_t child_id) {
     temp_entry.child_id = child_id;
 
 
-    //hash delete func removes an element frm the hashtable and returns it if its exists, or NULL.
+    // Hash delete func removes an element frm the hashtable and returns it if its exists, or NULL.
     struct hash_elem *e = hash_delete(&child_parent_map, &temp_entry.hash_elem);
 
     if (e != NULL) {
         struct child_parent_entry *entry = hash_entry(e, struct child_parent_entry, hash_elem);
-        //we are responsible for freeing up the memory
+        // We are responsible for freeing up the memory
         free(entry);
     }
 
@@ -101,7 +101,7 @@ static struct child{
 };
 void parent_tidy(tid_t parent_id){
 
-    //loop through all entries to get children
+    // Loop through all entries to get children
     struct list children;
     list_init(&children);
 
@@ -118,7 +118,7 @@ void parent_tidy(tid_t parent_id){
             }
         }
     }
-    //loop through children and delete entries
+    // Loop through children and delete entries
     struct list_elem *i;
     for (i = list_begin(&children); i != list_end(&children); i = list_next(i)){
         struct child *item = list_entry(i, struct child, elem);
@@ -128,18 +128,18 @@ void parent_tidy(tid_t parent_id){
 
 }
 
-//destroys the whole map, and frees up all the entries
+// Destroys the whole map, and frees up all the entries
 void child_parent_map_destroy(void) {
-    //it is used to traverse each element in hash table
+    // It is used to traverse each element in hash table
     struct hash_iterator it;
-    //it needs to point to first element in hash table
+    // It needs to point to first element in hash table
     hash_first(&it, &child_parent_map);
 
     while (hash_next(&it)) {
         struct child_parent_entry *entry = hash_entry(hash_cur(&it), struct child_parent_entry, hash_elem);
         free(entry);
     }
-    //after freeing up all entries we need to reset the hash table itself
+    //After freeing up all entries we need to reset the hash table itself
     hash_clear(&child_parent_map, NULL);
 
 }

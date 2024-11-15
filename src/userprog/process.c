@@ -19,7 +19,6 @@ static void push_zeros(void **esp, unsigned size);
 tid_t
 process_execute (const char *file_name) 
 {
-  // safe_access(file_name);
   char *fn_copy;
   tid_t tid;
   /* Make a copy of FILE_NAME.
@@ -68,7 +67,6 @@ process_execute (const char *file_name)
 static void
 start_process (void *file_name_)
 {
-  // file_name_ is a pointer to a page
   void *end_of_page = file_name_ + PGSIZE;
   char *file_name = file_name_;
   struct intr_frame if_;
@@ -76,6 +74,7 @@ start_process (void *file_name_)
 
   /* Initialize interrupt frame and load executable. */
   // Parse the program name
+
   char *save_ptr;
   char *program_name = strtok_r(file_name, " ", &save_ptr);
   memset (&if_, 0, sizeof if_);
@@ -95,27 +94,53 @@ start_process (void *file_name_)
   // Parse arguments and push to stack. Stack should be allocated a page by now.
   void *esp = if_.esp; // Use char for 1 byte pointer arithmetic
  
+  int capacity = 4;
+  char **argv = malloc(capacity * sizeof(char*));
   int len = strlen(program_name) + 1;
   int total_length = len;
   int argc = 0;
   push(&esp, len, program_name);
+  argv[argc] = esp;
   argc++;
   char *token = strtok_r (NULL, " ", &save_ptr);
-
   // fn_copy = [filename .... ]
   for (; token != NULL; token = strtok_r (NULL, " ", &save_ptr))
     {
       // push the tokens onto the stack;      
       int len = strlen(token) + 1;
       total_length += len;
+      esp -= len;
+        // Check for stack overflow
+      if (PHYS_BASE - esp > PGSIZE) {
+        free(argv);
+        free(file_name);
+        exit(-1);
+      }
       push(&esp, len, token);
+      
+      if (argc >= capacity){
+        capacity *= 2;
+        argv = realloc(argv, capacity * sizeof(char*));
+      }
+
+      argv[argc] = esp;
       argc++;
     }
-
-  void *start_of_args = esp;
+   // At this point you can free filename as its not needed.
+  free(file_name);
 
   /* Word-align to nearest 4 bytes */ 
   int padding = 4 - total_length % 4;
+  
+  /* 
+    number of bytes = argc amount of arguments + value of argc +
+     sentinel + return address 
+  */
+  int remaining_bytes = (argc+4) * sizeof(void*) + padding;
+  if (PHYS_BASE - PGSIZE > esp - remaining_bytes){
+    free(argv);
+    exit(-1);
+  }
   push_zeros(&esp, padding);
 
   /* Add sentinel */
@@ -123,16 +148,14 @@ start_process (void *file_name_)
 
   /*
     Push addresses of each argument in reverse order
-    arg_pointers [start of page  .. argv[argc] ... argv[1] ,argv[0] , end of page]
-    arg_pointers ends at argv[argc]
+    argv currently stored as [argv[argc] ... argv[1] ,argv[0]]
   */
-  while (start_of_args < PHYS_BASE){
-    push(&esp, sizeof(char*), &start_of_args);
-    start_of_args += strlen(start_of_args) + 1;
+  for (int i = 0; i < argc; i++){
+    push(&esp, sizeof(char*), &argv[argc - i - 1]);
   }
+  free(argv);
 
-  // At this point you can free filename as its not needed.
-  free(file_name);
+ 
 
   /* Push pointer to the start of arg_pointers in the stack */
   char **arg_pointers = (char**) (esp);
@@ -144,9 +167,6 @@ start_process (void *file_name_)
   /* push fake return address*/
   push_zeros(&esp, sizeof(void*));
   if_.esp = esp;
-
-
-  /* If load failed, quit. */
 
 
   /* Start the user process by simulating a return from an
@@ -620,22 +640,11 @@ install_page (void *upage, void *kpage, bool writable)
 
 static void push(void **esp, unsigned size, void *value){
   *esp -= size;
-  
-  // Check for stack overflow
-  if (PHYS_BASE - *esp > PGSIZE){
-    thread_exit();
-  }
   memcpy(*esp, value, size);
 }
 
 static void push_zeros(void **esp, unsigned size) {
   *esp -= size;
-
-  // Check for stack overflow
-  if (PHYS_BASE - *esp > PGSIZE) {
-    thread_exit();
-  }
-
   // Set the memory to zeros
   memset(*esp, 0, size);
 }

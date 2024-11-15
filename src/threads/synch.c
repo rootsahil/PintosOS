@@ -212,6 +212,7 @@ lock_acquire (struct lock *lock)
   ASSERT (lock != NULL);
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
+  enum intr_level old_level = intr_disable();
   struct thread *cur = thread_current();
 
   /* We loop through the Wait-For graph until the current thread
@@ -222,6 +223,7 @@ lock_acquire (struct lock *lock)
   cur->wait_for_lock = NULL;
   lock->holder = cur;
   list_push_front (&lock->holder->locks_acquired, &lock->elem);
+  intr_set_level(old_level);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false

@@ -91,7 +91,5 @@ void fd_table_destroy(struct thread *t) {
         file_close(entry->file);  // Close each open file
     }
 
-
-    // TODO: implement a destructor for hash_destory
     hash_destroy(&t->fd_table, fd_entry_destructor);  // Clear the hash table itself
 }

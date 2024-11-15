@@ -39,7 +39,7 @@ void child_parent_map_delete(tid_t child_id);
 
 void parent_tidy(tid_t parent_id);
 
-//destroys whole hash table
+// Destroys whole hash table
 void child_parent_map_destroy(void);
 
-#endif //CHILD_PARENT_MAP_H
+#endif 

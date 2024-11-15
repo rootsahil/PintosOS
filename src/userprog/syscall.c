@@ -31,6 +31,8 @@ static void sys_seek(int fd, unsigned position);
 static unsigned sys_tell(int fd);
 
 static void sys_close(int fd);
+
+// Initializes the system call handler.
 void
 syscall_init (void) 
 {
@@ -42,6 +44,7 @@ syscall_init (void)
   lock_init(&file_lock);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
+
 static void get_arguments(struct intr_frame *f, void **args, int n) {
   for (int i = 0; i < n; i++) {
     void *arg_ptr = f->esp + 4 * (i + 1); // Address of the argument
@@ -210,7 +213,7 @@ static int sys_write(int fd, const void *buffer, unsigned size){
       return size;
 
     } else {
-      // for large buffers, break it into chunks
+      // For large buffers, break it into chunks
       unsigned offset = 0;
       
       while (offset < size) {
@@ -242,7 +245,8 @@ static int sys_wait (pid_t child_pid){
   return process_wait(child_pid); 
 }
 
-/* Executes a process and waits for it's ELF to be loaded. 
+/* 
+   Executes a process and waits for it's ELF to be loaded. 
    Returns -1 if unsuccesful, otherwise returns the process id. 
 */
 static int sys_exec (const char *cmd_line){
@@ -285,7 +289,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
     return -1;
   }
 
-  //for standard input
+  // For standard input
   if (fd == 0) {
 
     for (int i = 0; i < size; i++) {
@@ -298,7 +302,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
 
   } 
 
-  //for file input
+  // For file input
   struct file *file = fd_table_find(thread_current(), fd);
 
   if (file == NULL) {
@@ -309,7 +313,7 @@ static int sys_read(int fd, void *buffer, unsigned size) {
 }
 
 static void sys_seek(int fd, unsigned position) {
-  // change next byte to be read/written in fd to position. 
+  // Change next byte to be read/written in fd to position. 
 
   struct file *f = fd_table_find(thread_current(), fd);
   file_seek(f, position); 
@@ -360,7 +364,7 @@ safe_access_page(void *pointer, unsigned size){
   for (void *esp = pg_round_down(pointer); esp <= endOfData; esp += PGSIZE){
     if (esp != NULL && 
       is_user_vaddr(esp) && // Valid user address
-      pagedir_get_page(thread_current()->pagedir, esp) != NULL) // points to mapped virtual memory
+      pagedir_get_page(thread_current()->pagedir, esp) != NULL) // Points to mapped virtual memory
       return;
     else{
       sys_exit(-1);
@@ -377,7 +381,7 @@ safe_access_string(char *pointer){
   while (true){
     if (pointer != NULL && 
       is_user_vaddr(pointer) && // Valid user address
-      pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
+      pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // Points to mapped virtual memory
       return;
     else{
       sys_exit(-1);
