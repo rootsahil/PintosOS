@@ -19,7 +19,6 @@ typedef int tid_t;
 #include "lib/fixed-point.h"
 #ifdef USERPROG
 #include "userprog/process.h"
-#include "userprog/tid_thread_map.h"
 #include "userprog/child_parent_map.h"
 #endif
 

@@ -19,7 +19,6 @@
 #include "threads/palloc.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
-#include "userprog/tid_thread_map.h"
 #include "userprog/child_parent_map.h"
 #include "userprog/fd_table.h"
 

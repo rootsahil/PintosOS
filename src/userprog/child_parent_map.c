@@ -125,7 +125,6 @@ void parent_tidy(tid_t parent_id){
         child_parent_map_delete(item->child_id);
         free(item);
     }
-
 }
 
 // Destroys the whole map, and frees up all the entries
