@@ -17,5 +17,6 @@
 
 
 void syscall_init (void);
-void safe_access(void *pointer);
+void safe_access_string(char *pointer);
+void safe_access_page(void *pointer, unsigned size);
 #endif /* userprog/syscall.h */

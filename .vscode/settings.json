@@ -60,7 +60,8 @@
         "map": "c",
         "queue": "c",
         "stack": "c",
-        "unordered_map": "c"
+        "unordered_map": "c",
+        "input.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

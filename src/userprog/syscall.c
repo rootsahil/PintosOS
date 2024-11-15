@@ -43,10 +43,9 @@ syscall_init (void)
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 static void get_arguments(struct intr_frame *f, void **args, int n) {
-  // printf("GETTING ARGS\n");
   for (int i = 0; i < n; i++) {
-    void *arg_ptr = f->esp + 4 * (i + 1);
-    safe_access(arg_ptr);
+    void *arg_ptr = f->esp + 4 * (i + 1); // Address of the argument
+    safe_access_page(arg_ptr, sizeof(void*));
     args[i] = *(void **) arg_ptr; 
   }  
 }
@@ -55,7 +54,7 @@ static void get_arguments(struct intr_frame *f, void **args, int n) {
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  safe_access(f->esp);
+  safe_access_page(f->esp, sizeof(void*));
 
   int syscall_number = *((int*)f->esp);
   switch(syscall_number){
@@ -76,9 +75,9 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[3];
       get_arguments(f, args, 3);
       int fd = (int) args[0];
-      safe_access(args[1]);
-      const void *buffer = (const void *) args[1];
       unsigned size = (unsigned) args[2]; 
+      safe_access_page(args[1], size);
+      const void *buffer = (const void *) args[1];
       lock_acquire(&file_lock);
       f->eax = sys_write(fd, buffer, size);
       lock_release(&file_lock);
@@ -95,7 +94,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_EXEC:{
       void *args[1];
       get_arguments(f, args, 1);
-      safe_access(args[0]);
+      safe_access_string(args[0]);
       const char *file = (const char *) args[0];
       pid_t pid = sys_exec(file);
       f->eax = (uint32_t) pid;
@@ -104,7 +103,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_CREATE:{
       void *args[2];
       get_arguments(f, args, 2);
-      safe_access(args[0]);
+      safe_access_string(args[0]);
       const char *file = (const char *) args[0];
       unsigned initial_size = (unsigned) args[1];
       lock_acquire(&file_lock);
@@ -116,7 +115,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_REMOVE:{
       void *args[1];
       get_arguments(f, args, 1);
-      safe_access(args[0]);
+      safe_access_string(args[0]);
 
       const char *file = (const char *) args[0];
       lock_acquire(&file_lock);
@@ -127,7 +126,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     case SYS_OPEN:{
       void *args[1];
       get_arguments(f, args, 1);
-      safe_access(args[0]);
+      safe_access_string(args[0]);
       const char *file = (const char *) args[0];
       lock_acquire(&file_lock);
       f->eax = sys_open(file);
@@ -148,9 +147,9 @@ syscall_handler (struct intr_frame *f UNUSED)
       void *args[3];
       get_arguments(f, args, 3);
       int fd = (int) args[0];
-      safe_access(args[1]);
-      void *buffer = (void *) args[1];
       unsigned size = (unsigned) args[2];
+      safe_access_page(args[1],size);
+      void *buffer = (void *) args[1];
       lock_acquire(&file_lock);
       f->eax = sys_read(fd, buffer, size);
       lock_release(&file_lock);
@@ -351,17 +350,43 @@ static int sys_open(const char *file_name){
   return fd_table_insert(cur, file);  
 }
 
-/*checks if memory can be accessed, if not, 
-terminates current process and frees its resources*/
+/* 
+  Checks if memory can be accessed, if not, 
+  terminates current process and frees its resources
+*/
 void
-safe_access(void *pointer){
-  if (pointer != NULL && 
+safe_access_page(void *pointer, unsigned size){
+  void *endOfData = pointer + size;  
+  for (void *esp = pg_round_down(pointer); esp <= endOfData; esp += PGSIZE){
+    if (esp != NULL && 
+      is_user_vaddr(esp) && // Valid user address
+      pagedir_get_page(thread_current()->pagedir, esp) != NULL) // points to mapped virtual memory
+      return;
+    else{
+      sys_exit(-1);
+    }
+  }
+}
+
+/*
+  Safe memory access for string. Since we can't know the size of the string without accessing each byte
+  We will have to iterate over each byte at a time and check if its a valid user address.
+*/
+void
+safe_access_string(char *pointer){
+  while (true){
+    if (pointer != NULL && 
       is_user_vaddr(pointer) && // Valid user address
       pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // points to mapped virtual memory
       return;
-  // TODO: release lock and free memory 
-  sys_exit(-1);
-  //thread_exit will release all locks, and then calls 
-  //process_exit, which frees the page
+    else{
+      sys_exit(-1);
+    }
+    if (*pointer == '\0'){
+      break;
+    }
+    pointer++;
+  }
 }
+
 
