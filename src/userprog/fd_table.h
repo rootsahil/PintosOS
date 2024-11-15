@@ -8,6 +8,7 @@
 #include "filesys/file.h"
 #include "lib/kernel/hash.h"
 #include "threads/thread.h"
+#include <stdlib.h>
 
 // Structure representing a single entry in the FD table
 struct fd_entry {
