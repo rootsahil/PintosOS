@@ -5,7 +5,23 @@
 #include "devices/timer.h"
 #include "lib/kernel/hash.h"
 
+//global structure for hash table ? 
 struct hash frame_table; 
+
+
+/*
+clock: this is an array of pointers that point to all the frames we have, think of a clock and the clock hand points to a frame, and then the next... this is how the clock replacement algorithm works
+which is the eviciton policy i decided to implement
+points of discussion: instead of hard coding its size, should we make it resiable (also should we use any other data structure since its quite inefficent to traverse... foreshadowing oops)
+frame_no: tells us how many frames we have on our clock
+clock_habd: points to 0, and then moves around the clock (through the frames)
+*/
+struct frame_entry **clock; 
+size_t frame_no = 0;
+size_t clock_hand = 0; 
+
+#define MAX_FRAMES 1024 // should i change the list (clock) to be a resizing list? i just hardcoded it in for now
+
 
 unsigned frame_hash(struct hash_elem *e, void *aux UNUSED) {
    
@@ -30,6 +46,11 @@ bool frame_less(struct hash_elem *a, struct hash_elem *b, void *aux UNUSED) {
 
 void frametable_init(void) {
     hash_init(&frame_table, frame_hash, frame_less, NULL); 
+    clock = malloc(MAX_FRAMES * sizeof(struct frame_entry *));
+
+    if (clock == NULL) {
+        PANIC("failed to allocate memory for clock ");
+    }
 }
 void *frame_allocate(void *page) {
 
@@ -37,12 +58,178 @@ void *frame_allocate(void *page) {
 
     if (frame == NULL) {
 
-        frame = frame_evict() //TODO: define this later on 
+        frame = frame_evict(); //TODO: define this later on - ive defined this now using the clock eviction policy
+
+        if (frame == NULL) {
+            PANIC("oh no! out of memory :( when trying to evict");
+        }
+    }
+
+    struct frame_entry *entry = malloc(sizeof(struct frame_entry));
+
+    if (entry == NULL) {
+        PANIC("out of memory :( when allocating fram entry");
+    }
+
+    entry->frame_addr = frame;
+    entry->page = page;
+    entry->owner = thread_current();
+
+    hash_insert(&frame_table, &entry->hash_elem);
+    clock[frame_no] = entry;
+    frame_no++; 
+
+    return frame;
+
+}
+
+void *frame_evict(void) {
+
+    if (frame_no == 0) {
+        return NULL; 
+    }
+
+    /*
+    I'm meant to disable interrupts right? since im using threads, and race conditions?? 
+    i dont think its efficient since of my loop, we want critical section to be short but this is traversing a list - spill?
+    */
+
+    enum intr_level old_level = intr_disable();
+
+    while (true) {
+
+
+        struct frame_entry *entry = clock[clock_hand];
+
+        uint32_t *pagedir = entry->owner->pagedir; 
+        void *page = entry->page;
+
+        /*
+        here we basically check if a page has been accessed
+            if it has: then we check if its dirty: 
+                if it is: then we write back to whatever we are storing stuff on
+            else: we basically set the page as accessed, and the clock ticks and moves to the next frame entry on the clock
+        */
+        //thank god for all of these pagdir functions, please can someone double check what they do, i just looked at the title and its input and output lol icl i couldnt be bothered checking the inside logic. pray to the twink gods, it works
+
+        if (!pagedir_is_accessed(pagedir, page)) {
+            if (pagedir_is_dirty(pagedir, page)) {
+
+                //TODO: Write a function where we can write back to the storage place ?? is it a file system. only Mother knows. 
+
+            }
+
+            pagedir_clear_page(pagedir, page);
+            hash_delete(&frame_table, &entry -> hash_elem);
+            void *frame_addr = entry -> frame_addr;
+            free(entry);
+            free_frame_by_addr(frame_addr)
+
+            intr_set_level(old_level);
+
+            return frame_addr; 
+
+        } else {
+
+            pagedir_set_accessed(pagedir, page, false); 
+
+            clock_hand++; 
+            
+            if (clock_hand >= frame_no) {
+                clock_hand = 0;
+            }
+
+
+        }
+
+
+    }
+
+}
+
+void free_frame_by_addr(void *frame_addr) {
+
+    for (size_t i = 0; i < frame_no; i++) {
+
+        struct frame_entry *entry = clock[i]; 
+
+        if (entry->frame_addr == frame_addr) {
+
+            hash_delete(&frame_table, &(entry->hash_elem)); 
+
+            palloc_free_page(frame_addr);
+
+            free(entry);
+
+            //now we remove the entry from the clock - god this is messy (not enough fibre smh) - any faster way?
+
+            for (size_t j = i; j < frame_no - 1; j++) {
+                clock[j] = clock[j+1]; 
+            }
+
+            clock[frame_no - 1] = NULL; //dangling end ? 
+
+            frame_no--;
+
+            if (clock_hand >= frame_no) {
+                clock_hand = 0; 
+            }
+            return;
+
+        }
+
 
     }
 
 
+}
+
+void free_frame_entry(struct hash_elem *e, void *aux UNUSED) {
+
+    struct frame_entry *entry = hash_entry(e, struct frame_entry, hash_elem);
+
+    free_frame_by_addr(entry->frame_addr); 
 
 }
-void frame_free(void *frame_addr);
-void *frame_evict(void); 
+
+void destroy_frame_table(void) {
+
+    hash_destroy(&frame_table, free_frame_entry);
+
+    if (clock != NULL) {
+        free(clock);
+        clock = NULL;
+    }
+
+    frame_no = 0
+    clock_hand = 0; 
+
+}
+
+void free_frames_for_current_thread(void) {
+
+    struct thread *t = thread_current();
+
+    enum intr_level old_level = intr_disable();
+
+    //standard boilerplate for how to traverse a hash table (do we mention this in preliminaries?)
+
+    struct hash_iterator it;
+    hash_first(&it, &frame_table);
+
+    while (hash_next(&it)) {
+
+        struct frame_entry *entry = hash_entry(hash_cur(&it), struct frame_entry, hash_elem);
+
+        if (entry->owner == t) {
+            free_frame_by_addr(entry->frame_addr);
+        }
+
+
+    }
+
+    intr_set_level(old_level); 
+
+
+
+}

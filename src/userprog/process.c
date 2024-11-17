@@ -1,4 +1,5 @@
 #include "userprog/process.h"
+#include "vm/frame.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -562,7 +563,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       if (kpage == NULL){
         
         /* Get a new page of memory. */
-        kpage = palloc_get_page (PAL_USER);
+        kpage = frame_allocate(upage);
         if (kpage == NULL){
           return false;
         }
@@ -605,7 +606,7 @@ setup_stack (void **esp)
   uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+  kpage = frame_allocate(((uint8_t *) PHYS_BASE) - PGSIZE) //replaced: palloc_get_page (PAL_USER | PAL_ZERO);
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
