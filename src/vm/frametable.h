@@ -29,7 +29,9 @@ void frametable_init(void);
 void *frame_allocate(void *page);
 void *frame_evict(void); 
 void free_frame_by_addr(void *frame_addr); 
-void destroy_frame_table(void); 
+void destroy_frame_table(void);
 
+//clock functions
+void resize_clock(void);
 
 #endif 

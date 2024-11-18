@@ -5,8 +5,17 @@
 #include "devices/timer.h"
 #include "lib/kernel/hash.h"
 
-//global structure for hash table ? 
-struct hash frame_table; 
+#define INITIAL_CAPACITY 1024
+
+struct hash frame_table;
+
+/*
+ things to improve:
+ - resizing clock array (done)
+ - optimising critical section
+ - write a function to write back to the storage system we use
+ - havent handled aliasing
+ */
 
 
 /*
@@ -14,14 +23,14 @@ clock: this is an array of pointers that point to all the frames we have, think 
 which is the eviciton policy i decided to implement
 points of discussion: instead of hard coding its size, should we make it resiable (also should we use any other data structure since its quite inefficent to traverse... foreshadowing oops)
 frame_no: tells us how many frames we have on our clock
-clock_habd: points to 0, and then moves around the clock (through the frames)
+clock_hand: points to 0, and then moves around the clock (through the frames)
 */
 struct frame_entry **clock; 
 size_t frame_no = 0;
-size_t clock_hand = 0; 
+size_t clock_hand = 0;
+size_t clock_capacity = 0;
 
-#define MAX_FRAMES 1024 // should i change the list (clock) to be a resizing list? i just hardcoded it in for now
-
+#define INITIAL_CAPACITY 1024
 
 unsigned frame_hash(struct hash_elem *e, void *aux UNUSED) {
    
@@ -45,12 +54,13 @@ bool frame_less(struct hash_elem *a, struct hash_elem *b, void *aux UNUSED) {
 }
 
 void frametable_init(void) {
-    hash_init(&frame_table, frame_hash, frame_less, NULL); 
-    clock = malloc(MAX_FRAMES * sizeof(struct frame_entry *));
+    hash_init(&frame_table, frame_hash, frame_less, NULL);
 
+    clock = malloc(INITIAL_CAPACITY * sizeof(struct frame_entry *));
     if (clock == NULL) {
         PANIC("failed to allocate memory for clock ");
     }
+    clock_capacity = INITIAL_CAPACITY;
 }
 void *frame_allocate(void *page) {
 
@@ -76,6 +86,11 @@ void *frame_allocate(void *page) {
     entry->owner = thread_current();
 
     hash_insert(&frame_table, &entry->hash_elem);
+
+    if (frame_no >= clock_capacity) {
+        resize_clock();
+    }
+
     clock[frame_no] = entry;
     frame_no++; 
 
@@ -184,6 +199,9 @@ void free_frame_by_addr(void *frame_addr) {
 
 }
 
+/*
+pagedir doesn't have any info of any swapped out pages, so we will need to dela with these (using a supplemental page table)
+*/
 void free_frame_entry(struct hash_elem *e, void *aux UNUSED) {
 
     struct frame_entry *entry = hash_entry(e, struct frame_entry, hash_elem);
@@ -231,5 +249,19 @@ void free_frames_for_current_thread(void) {
     intr_set_level(old_level); 
 
 
+
+}
+
+void resize_clock(void) {
+
+    size_t new_capacity = clock_capacity * 2;
+    struct frame_entry **new_clock = realloc(clock, new_capacity * sizeof(struct frame_entry *));
+
+    if (new_clock == NULL) {
+        PANIC("failed to resize clock array");
+    }
+
+    clock = new_clock;
+    clock_capacity = new_capacity;
 
 }
