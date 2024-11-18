@@ -62,6 +62,10 @@ void frametable_init(void) {
     }
     clock_capacity = INITIAL_CAPACITY;
 }
+
+/*
+ quetion: do we disable interrupts?
+ */
 void *frame_allocate(void *page) {
 
     void *frame = palloc_get_page(PAL_USER);
@@ -78,7 +82,7 @@ void *frame_allocate(void *page) {
     struct frame_entry *entry = malloc(sizeof(struct frame_entry));
 
     if (entry == NULL) {
-        PANIC("out of memory :( when allocating fram entry");
+        PANIC("out of memory :( when allocating frame entry");
     }
 
     entry->frame_addr = frame;
@@ -92,7 +96,13 @@ void *frame_allocate(void *page) {
     }
 
     clock[frame_no] = entry;
-    frame_no++; 
+    frame_no++;
+
+    if (!pagedir_set_page(thread_current()->pagedir, page, frame, true)) {
+        free_frame_by_addr(frame);
+        free(entry);
+        PANIC("Failed to map virtual address to physical frame");
+    }
 
     return frame;
 
@@ -131,6 +141,9 @@ void *frame_evict(void) {
             if (pagedir_is_dirty(pagedir, page)) {
 
                 //TODO: Write a function where we can write back to the storage place ?? is it a file system. only Mother knows. 
+
+                //writing back to the swap space
+
 
             }
 

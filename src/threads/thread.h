@@ -135,7 +135,9 @@ struct thread
    uint32_t *pagedir;                  /* Page directory. */
    struct hash fd_table;               /* Maps fd to file*/
    int next_fd; 
-   struct file *executable; 
+   struct file *executable;
+
+   struct hash supp_page_table;
 
 #endif
 

@@ -1,4 +1,5 @@
 #include "threads/thread.h"
+#include "vm/frametable.h"
 
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
@@ -82,13 +83,17 @@ static size_t ready_list_size = 0;
    It is not safe to call thread_current() until this function
    finishes. */
 void
-thread_init (void) 
+thread_init (void)
 {
   ASSERT (intr_get_level () == INTR_OFF);
 
   lock_init (&tid_lock);
   list_init (&ready_list);
-  list_init (&all_list);  
+  list_init (&all_list);
+
+  //initiliase frame table
+  frame_table_init();
+
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
 	//Initilaiszing to 0 using fixed-point representaion

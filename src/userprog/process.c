@@ -1,5 +1,6 @@
 #include "userprog/process.h"
 #include "vm/frame.h"
+#include "vm/supp_page_table.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -57,6 +58,7 @@ process_execute (const char *file_name)
   if (entry == NULL || !entry->child_has_loaded)
     return TID_ERROR;
 
+  supp_page_table_init(&(t->supp_page_table));
   // Create the child parent relationship
   return tid;
 }
@@ -251,6 +253,9 @@ process_exit (void)
   parent_tidy(cur);
   // Close all open files
   fd_table_destroy(cur);
+
+  //destroy the process' supplemental page table
+  supp_page_table_destroy(&cur->supp_page_table);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -555,40 +560,66 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       size_t page_zero_bytes = PGSIZE - page_read_bytes;
-      
-      /* Check if virtual page already allocated */
-      struct thread *t = thread_current ();
-      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
-      
-      if (kpage == NULL){
-        
-        /* Get a new page of memory. */
-        kpage = frame_allocate(upage);
-        if (kpage == NULL){
+
+      //lazy loading yay
+
+      struct page_entry *entry = malloc(sizeof(struct page_entry));
+      if (entry == NULL) {
           return false;
-        }
-        
-        /* Add the page to the process's address space. */
-        if (!install_page (upage, kpage, writable)) 
-        {
-          palloc_free_page (kpage);
-          return false; 
-        }     
-        
-      } else {
-        
-        /* Check if writable flag for the page should be updated */
-        if(writable && !pagedir_is_writable(t->pagedir, upage)){
-          pagedir_set_writable(t->pagedir, upage, writable); 
-        }
-        
       }
 
-      /* Load data into the page. */
-      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
-        return false; 
+      entry->vaddr = upage;
+      entry->source = FILE;
+      entry->writable = writable;
+      entry->data.file_data.file = file;
+      entry->data.file_data.offset = ofs;
+      entry->data.file_data.read_bytes = page_read_bytes;
+      entry->data.file_data.zero_bytes = page_zero_bytes;
+
+      //question: we could also add a lock to the supp table ?
+      enum intr_level old_level = intr_disable();
+
+      struct thread *t = thread_current();
+      if (!add_page_entry(&t->supp_page_table, entry)) {
+          free(entry);
+          return false;
       }
-      memset (kpage + page_read_bytes, 0, page_zero_bytes);
+      intr_set_level(old_level);
+
+
+//      /* Check if virtual page already allocated */
+//      struct thread *t = thread_current ();
+//      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
+//
+//      if (kpage == NULL){
+//
+//        /* Get a new page of memory. */
+//        kpage = frame_allocate(upage);
+//        if (kpage == NULL){
+//          return false;
+//        }
+//
+//        /* Add the page to the process's address space. */
+//        if (!install_page (upage, kpage, writable))
+//        {
+//          palloc_free_page (kpage);
+//          return false;
+//        }
+//
+//      } else {
+//
+//        /* Check if writable flag for the page should be updated */
+//        if(writable && !pagedir_is_writable(t->pagedir, upage)){
+//          pagedir_set_writable(t->pagedir, upage, writable);
+//        }
+//
+//      }
+//
+//      /* Load data into the page. */
+//      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
+//        return false;
+//      }
+//      memset (kpage + page_read_bytes, 0, page_zero_bytes);
 
       /* Advance. */
       read_bytes -= page_read_bytes;

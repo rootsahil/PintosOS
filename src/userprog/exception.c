@@ -6,6 +6,9 @@
 #include "threads/thread.h"
 #include "userprog/child_parent_map.h"
 #include "lib/user/syscall.h"
+#include "vm/supp_page_table.h"
+#include "devices/swap.h"
+#include "vm/frametable.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -124,7 +127,11 @@ kill (struct intr_frame *f)
    example code here shows how to parse that information.  You
    can find more information about both of these in the
    description of "Interrupt 14--Page Fault Exception (#PF)" in
-   [IA32-v3a] section 5.15 "Exception and Interrupt Reference". */
+   [IA32-v3a] section 5.15 "Exception and Interrupt Reference".
+
+The page fault basically uses the supp page table to help load a page into memory
+
+   */
 static void
 page_fault (struct intr_frame *f) 
 {
@@ -151,19 +158,69 @@ page_fault (struct intr_frame *f)
 
   /* Determine cause. */
   not_present = (f->error_code & PF_P) == 0;
+
+  if (!not_present) {
+      exit(-1);
+  }
+
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  /* To implement virtual memory, delete the rest of the function
-     body, and replace it with code that brings in the page to
-     which fault_addr refers. */
-//   printf ("Page fault at %p: %s error %s page in %s context.\n",
-//           fault_addr,
-//           not_present ? "not present" : "rights violation",
-//           write ? "writing" : "reading",
-//           user ? "user" : "kernel");
-//   kill (f);
-   exit(-1);
+  //quesiton: do i disable interrupts?
+  struct page_entry *entry = find_page_entry(&(thread_current()->supp_page_table), fault_addr);
+
+  if (entry == NULL) {
+      exit(-1);
+  }
+
+  void *frame = frame_allocate(fault_addr);
+
+  if (frame == NULL) {
+      exit(-1);
+  }
+
+  //heavily inspired by load segment
+  switch(entry->source) {
+
+      case SWAP:
+
+          load_from_swap(entry->data.swap_slot, frame);
+          break;
+
+      case ZERO:
+
+          memset(frame, 0, PGSIZE);
+          break;
+
+      case FILE:
+
+
+          file_seek(entry->data.file_data, entry->data.file_data.offset);
+
+          int bytes_read = file_read(entry->data.file_data.file, frame, entry->data.file_data.read_bytes);
+
+          if (bytes_read != (int) entry->data.file_data.read_bytes) {
+              free_frame_by_addr(frame);
+              exit(-1);
+          }
+
+          memset(frame + entry->data.file_data.read_bytes, 0, entry->data.file_data.zero_bytes)
+          break;
+
+      default:
+          free_frame_by_addr(frame);
+          exit(-1);
+  }
+
+  //maps virtual user page (stored in fault_addr) to the kernel page (frame)
+  bool page_added_to_dir = install_page(fault_addr, frame, entry->writable);
+
+  //if it doesnt work free all the things we have allocated
+  if (!page_added_to_dir) {
+      free_frame_by_addr(frame);
+      exit(-1);
+  }
+
 
 }
 
