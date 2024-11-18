@@ -135,7 +135,6 @@ void *frame_evict(void) {
                 if it is: then we write back to whatever we are storing stuff on
             else: we basically set the page as accessed, and the clock ticks and moves to the next frame entry on the clock
         */
-        //thank god for all of these pagdir functions, please can someone double check what they do, i just looked at the title and its input and output lol icl i couldnt be bothered checking the inside logic. pray to the twink gods, it works
 
         if (!pagedir_is_accessed(pagedir, page)) {
             if (pagedir_is_dirty(pagedir, page)) {
@@ -175,6 +174,7 @@ void *frame_evict(void) {
 
 }
 
+//question: any faster way of shifting entries in clock?
 void free_frame_by_addr(void *frame_addr) {
 
     for (size_t i = 0; i < frame_no; i++) {
@@ -188,8 +188,6 @@ void free_frame_by_addr(void *frame_addr) {
             palloc_free_page(frame_addr);
 
             free(entry);
-
-            //now we remove the entry from the clock - god this is messy (not enough fibre smh) - any faster way?
 
             for (size_t j = i; j < frame_no - 1; j++) {
                 clock[j] = clock[j+1]; 
