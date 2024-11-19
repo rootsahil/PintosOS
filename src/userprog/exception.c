@@ -184,7 +184,7 @@ page_fault (struct intr_frame *f)
 
       case SWAP:
 
-          load_from_swap(entry->data.swap_slot, frame);
+          swap_in(entry->data.swap_slot_id, frame);
           break;
 
       case ZERO:
@@ -220,6 +220,9 @@ page_fault (struct intr_frame *f)
       free_frame_by_addr(frame);
       exit(-1);
   }
+
+  //question: do i disable interrupts
+  remove_page_entry(&(thread_current()->supp_page_table), fault_addr);
 
 
 }

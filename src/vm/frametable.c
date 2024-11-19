@@ -4,6 +4,8 @@
 #include "userprog/pagedir.h"
 #include "devices/timer.h"
 #include "lib/kernel/hash.h"
+#include "devices/swap.h"
+#include "vm/supp_page_table.h"
 
 #define INITIAL_CAPACITY 1024
 
@@ -143,6 +145,27 @@ void *frame_evict(void) {
 
                 //writing back to the swap space
 
+                size_t swap_slot_id = swap_out(page);
+
+                if (swap_slot == SWAP_ERROR) {
+                    PANIC("The swap space is full! Unable to evict a page from the frame table.")
+                }
+
+                struct page_entry *page_entry = malloc(sizeof(struct page_entry));
+
+                if (page_entry == NULL) {
+                    PANIC("Failed to allocate memory for the new page entry to record that a page has been swapped out of memory to swap space")
+                }
+
+                page_entry->vaddr = page;
+                page_entry->source = SWAP;
+                page_entry->writable = entry->writeable;
+                page_entry->data.swap_data.swap_slot_id = swap_slot_id;
+
+                if (!add_page_entry(&entry->owner->supp_page_table, page_entry)) {
+                    free(page_entry);
+                    PANIC("Failed to add page entry to the supplemental page table for the current thread")
+                }
 
             }
 
@@ -157,7 +180,6 @@ void *frame_evict(void) {
             return frame_addr; 
 
         } else {
-
             pagedir_set_accessed(pagedir, page, false); 
 
             clock_hand++; 
@@ -165,13 +187,8 @@ void *frame_evict(void) {
             if (clock_hand >= frame_no) {
                 clock_hand = 0;
             }
-
-
         }
-
-
     }
-
 }
 
 //question: any faster way of shifting entries in clock?

@@ -30,7 +30,10 @@ struct page_entry {
             size_t read_bytes;
             size_t zero_bytes;
         } file_data;
-        size_t swap_slot;
+
+        struct {
+            size_t swap_slot_id;
+        } swap_data;
     } data;
 
 };
