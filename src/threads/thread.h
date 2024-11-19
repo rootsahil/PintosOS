@@ -138,6 +138,7 @@ struct thread
    struct file *executable;
 
    struct hash supp_page_table;
+   void *saved_esp;
 
 #endif
 

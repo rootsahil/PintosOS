@@ -59,6 +59,10 @@ syscall_handler (struct intr_frame *f UNUSED)
 {
   safe_access_page(f->esp, sizeof(void*));
 
+  //question: i think this is atomic right? so its not pronte to race conditions
+  struct thread *cur = thread_current();
+  cur->saved_esp = f->esp;
+
   int syscall_number = *((int*)f->esp);
   switch(syscall_number){
     case SYS_HALT: {

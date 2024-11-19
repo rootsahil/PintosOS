@@ -9,6 +9,9 @@
 #include "vm/supp_page_table.h"
 #include "devices/swap.h"
 #include "vm/frametable.h"
+#include "userprog/pagedir.h"
+
+#define MAX_STACK_SIZE (8 * 1024 * 1024)
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -165,6 +168,25 @@ page_fault (struct intr_frame *f)
 
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
+
+  //handling the user / kernel mode edge case (we can only directly read esp from frame if in user, not in kernel)
+  void *esp = user ? f->esp : thread_current()->saved_esp;
+
+  if (fault_addr >= PHYS_BASE - MAX_STACK_SIZE && fault_addr < PHYS_BASE  && fault_addr + 32 >= esp) {
+
+        void *frame = frame_allocate(fault_addr);
+
+        if (frame == NULL) {
+            exit(-1);
+        }
+
+        if (!install_page(pg_round_down(fault_addr)), frame, true) {
+            free_frame_by_addr(frame);
+            exit(-1)
+        }
+        return;
+
+    }
 
   //quesiton: do i disable interrupts?
   struct page_entry *entry = find_page_entry(&(thread_current()->supp_page_table), fault_addr);
