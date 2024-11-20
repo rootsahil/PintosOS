@@ -87,3 +87,25 @@ struct frame_entry *frame_lookup(void *page) {
     struct hash_elem *e = hash_find(&frame_table, &temp.hash_elem);
     return e != NULL ? hash_entry(e, struct frame_entry, hash_elem) : NULL;
 }
+
+struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) {
+    struct frame_entry *fte = malloc(sizeof(struct frame_entry));
+    if (fte == NULL) {
+        return NULL;
+    }
+
+    fte->frame_addr = frame;
+    fte->page = page;
+    fte->owner = owner;
+
+    lock_acquire(&frame_table_lock);
+    struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
+    lock_release(&frame_table_lock);
+
+    if (result != NULL) {
+        free(fte);
+        return NULL;
+    }
+
+    return fte;
+}
