@@ -72,6 +72,10 @@ void page_load_file(struct spte *entry, void *frame) {
         PANIC("we have failed to update the page directory, when mapping the already existing frame to our fault address in page_load_file() in exception.c")
     }
 
+    //update supplemental page table
+
+
+
 
 }
 
@@ -283,7 +287,7 @@ page_fault (struct intr_frame *f)
   //loading spte into memory and deleting its entry in the spt
   if (loading_function) {
       loading_function(spte, frame);
-      spte->is_in_memory = false
+      spte->is_in_memory = true
   } else {
       //whenever we have an spte it should have a type defined!!! so we shouldnt reach here
       ASSERT(FALSE)

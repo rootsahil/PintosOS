@@ -1,6 +1,9 @@
 #include "userprog/process.h"
 #include "vm/frametable.h"
 #include "vm/spt.h"
+#include "vm/filemap.h"
+#include "devices/swap.h"
+#include "vm/memorymappedfiles.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -252,6 +255,10 @@ process_exit (void)
   parent_tidy(cur);
   // Close all open files
   fd_table_destroy(cur);
+
+
+  //question: is this called in the correct place?
+  process_vm_leanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -681,4 +688,106 @@ static void push_zeros(void **esp, unsigned size) {
   *esp -= size;
   // Set the memory to zeros
   memset(*esp, 0, size);
+}
+
+//question: have i cleaned up all reasources properly?
+void process_vm_cleanup(struct thread *t) {
+
+    //question: because we assumed memory mapped region are all writeable, we dont have to consult filemap right???
+    struct hash_iterator mmap_it;
+    hash_first(&mmap_it, &t->mmap_table);
+
+
+    while (hash_next(&mmap_it)) {
+        struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
+        munmap(entry->mapping_id);
+    }
+
+    mmap_table_destroy(&t->mmap_table);
+
+
+    struct hash_iterator it;
+    hash_first(&it, &t->spt);
+
+    while (hash_next(&it)) {
+
+        struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
+
+        if (entry->is_in_memory) {
+
+            struct frame_entry *frame = frame_lookup(entry->upage);
+
+            if (frame == NULL) {
+                PANIC("fram in memory but not found in frame table : ((((");
+            }
+
+            if (entry->type == PAGE_FILE && !entry->writable) {
+
+                struct fme *fme = fm_table_lookup(entry->file, entry->offset);
+
+                if (fme != NULL) {
+                    fm_table_decrement_ref(fme);
+
+                    if (fme->ref_count == 0) {
+                        fm_table_remove(entry->file, entry->offset);
+                        frame_free(frame->frame_addr);
+                    }
+
+                }
+
+
+            } else if (entry->type == PAGE_SWAP) {
+                swap_drop(entry->swap_slot);
+                frame_free(frame->frame_addr);
+            } else {
+                frame_free(frame->frame_addr);
+            }
+
+            hash_delete(&frame_table, &frame->hash_elem);
+            free(frame);
+        } else if (entry->type == PAGE_SWAP) {
+            swap_drop(entry->swap_slot);
+        }
+
+        hash_delete(&t->spt, &entry->hash_elem);
+        free(entry);
+
+    }
+
+
+    spt_destroy(t);
+    pagedir_destroy(t->pagedir);
+    mmap_table_destroy(&t->mmap_table);
+
+
+}
+
+struct file *process_get_file(int fd, struct thread *t) {
+
+    return (fd < 2 || fd >= t->next_fd) ? NULL : t->fd_table[fd];
+
+}
+
+bool validate_mmap_input(int fd, void *addr) {
+
+    //check page allignmenet
+    if (addr == NULL  || pg_ofs(addr) != 0) {
+        return false;
+    }
+
+    struct thread *cur = thread_current();
+
+    if (addr >= PHYS_BASE || spt_lookup(cur, addr) != NULL) {
+        return false;
+    }
+
+    struct file *file = process_get_file(fd);
+    if (file == NULL || file_length(file) == 0) {
+        return false;
+    }
+
+    return true;
+
+
+
 }

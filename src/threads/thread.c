@@ -1,5 +1,6 @@
 #include "threads/thread.h"
 #include "vm/spt.h"
+#include "vm/memorymappedfiles.h"
 
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
@@ -210,12 +211,13 @@ thread_create (const char *name, int priority,
   #ifdef  VM
   spt_init(t)
   #endif
+    mmap_table_init(&t->mmap_table);
+    t->next_mapping_id = 1;
 
 
-  
-  /* Prepare thread for first run by initializing its stack.
-     Do this atomically so intermediate values for the 'stack' 
-     member cannot be observed. */
+    /* Prepare thread for first run by initializing its stack.
+       Do this atomically so intermediate values for the 'stack'
+       member cannot be observed. */
   old_level = intr_disable ();
 
   /* Stack frame for kernel_thread(). */

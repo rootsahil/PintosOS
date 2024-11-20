@@ -1,4 +1,8 @@
 #include "userprog/syscall.h"
+#include "process.h"
+#include "file.h"
+#include "spt.h"
+#include "vm/memorymappedfiles.h"
 
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
@@ -399,5 +403,109 @@ safe_access_string(char *pointer){
     pointer++;
   }
 }
+
+
+mapid_t mmap(int fd, void *addr) {
+    struct thread *cur = thread_current();
+
+    // Validate input
+    if (!validate_mmap_input(fd, addr)) {
+        return -1;
+    }
+
+    struct file *file = process_get_file(fd, cur);
+    if (!file) return -1;
+
+    // Reopen file for independent mapping
+    file = file_reopen(file);
+    if (!file) return -1;
+
+    off_t file_length = file_length(file);
+    void *current_addr = addr;
+    off_t offset = 0;
+
+    struct mmap_entry *entry = mmap_insert(&cur->mmap_table, cur->next_mapping_id, file, addr, file_length);
+    if (!entry) {
+        file_close(file);
+        return -1;
+    }
+
+    // Add pages to supplemental page table
+    while (file_length > 0) {
+        size_t read_bytes = file_length < PGSIZE ? file_length : PGSIZE;
+        size_t zero_bytes = PGSIZE - read_bytes;
+
+        struct spte *spte = malloc(sizeof(struct spte));
+        if (!spte) {
+            munmap(cur->next_mapping_id);
+            return -1;
+        }
+
+        spte->upage = current_addr;
+        spte->type = PAGE_FILE;
+        spte->file = file;
+        spte->offset = offset;
+        spte->read_bytes = read_bytes;
+        spte->zero_bytes = zero_bytes;
+        spte->writable = true; // Question: i didnt know how to get this so allow writing by default
+        spte->is_in_memory = false;
+
+        if (!spt_insert(cur, spte)) {
+            free(spte);
+            munmap(cur->next_mapping_id);
+            return -1;
+        }
+
+        current_addr += PGSIZE;
+        offset += read_bytes;
+        file_length -= read_bytes;
+    }
+
+    return cur->next_mapping_id++;
+}
+
+void munmap(mapid_t mapping_id) {
+
+    struct thread *cur = thread_current();
+    struct mmap_entry *entry = mmap_lookup(&cur->mmap_table, mapping_id);
+
+    if (!entry) return;
+
+    void *current_addr = entry->start_addr;
+    size_t remaining_bytes = entry->length;
+
+    // we loop through all the pages that mke this memory mapped region
+    while (remaining_bytes > 0) {
+        struct spte *spte = spt_lookup(cur, current_addr);
+        if (!spte) {
+            current_addr += PGSIZE;
+            remaining_bytes -= PGSIZE;
+            continue;
+        }
+
+        if (spte->is_in_memory) {
+            struct frame_entry *frame = frame_lookup(spte->upage);
+            if (!frame) {
+                PANIC("Page is in memory but frame not found during munmap.");
+            }
+
+            // we check for a dirty write - if theres a dirty write then we write back to the file
+            if (pagedir_is_dirty(cur->pagedir, spte->upage)) {
+                file_write_at(spte->file, frame->frame_addr, spte->read_bytes, spte->offset);
+            }
+
+            frame_free(frame->frame_addr);
+            hash_delete(&frame_table, &frame->hash_elem);
+            free(frame);
+        }
+
+        spt_delete(cur, current_addr);
+        current_addr += PGSIZE;
+        remaining_bytes -= PGSIZE;
+    }
+
+    mmap_remove(&cur->mmap_table, mapping_id);
+}
+
 
 
