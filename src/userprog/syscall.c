@@ -57,9 +57,16 @@ static void get_arguments(struct intr_frame *f, void **args, int n) {
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  safe_access_page(f->esp, sizeof(void*));
 
-  int syscall_number = *((int*)f->esp);
+  void *esp;
+
+  //question: why didn't we consider the case for esp not being stored in esp because of the mode its in.
+
+  void *esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
+
+  safe_access_page(esp, sizeof(void*));
+
+  int syscall_number = *((int*)esp);
   switch(syscall_number){
     case SYS_HALT: {
       sys_halt();

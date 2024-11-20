@@ -1,4 +1,5 @@
 #include "threads/thread.h"
+#include "vm/spt.h"
 
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
@@ -101,6 +102,7 @@ thread_init (void)
   initial_thread->tid = allocate_tid ();
   initial_thread->nice = 0;
   initial_thread->recent_cpu = 0;
+
 }
 
 /* Starts preemptive thread scheduling by enabling interrupts.
@@ -203,6 +205,10 @@ thread_create (const char *name, int priority,
     fd_table_init(t);
     child_parent_map_insert(tid, parent->tid);
   }
+  #endif
+
+  #ifdef  VM
+  spt_init(t)
   #endif
 
 
@@ -327,6 +333,7 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   struct thread *t = thread_current();
 
+  spt_destroy(t);
 
   while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);

@@ -1,5 +1,6 @@
 #include "userprog/process.h"
 #include "vm/frametable.h"
+#include "vm/spt.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -538,7 +539,45 @@ validate_segment (const struct Elf32_Phdr *phdr, struct file *file)
    user process if WRITABLE is true, read-only otherwise.
 
    Return true if successful, false if a memory allocation error
-   or disk read error occurs. */
+   or disk read error occurs.
+
+   REMOVED CODE FROM LOAD_SEGMENT:
+*/
+
+//      struct thread *t = thread_current ();
+//      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
+//
+//      if (kpage == NULL){
+//
+//        /* Get a new page of memory. */
+//        kpage = palloc_get_page (PAL_USER);
+//        if (kpage == NULL){
+//          return false;
+//        }
+//
+//        /* Add the page to the process's address space. */
+//        if (!install_page (upage, kpage, writable))
+//        {
+//            frame_free(kpage);
+//          return false;
+//        }
+//
+//      } else {
+//
+//        /* Check if writable flag for the page should be updated */
+//        if(writable && !pagedir_is_writable(t->pagedir, upage)){
+//          pagedir_set_writable(t->pagedir, upage, writable);
+//        }
+//
+//      }
+//
+//      /* Load data into the page. */
+//      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
+//        return false;
+//      }
+//      memset (kpage + page_read_bytes, 0, page_zero_bytes);
+
+
 static bool
 load_segment (struct file *file, off_t ofs, uint8_t *upage,
               uint32_t read_bytes, uint32_t zero_bytes, bool writable) 
@@ -555,40 +594,24 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       size_t page_zero_bytes = PGSIZE - page_read_bytes;
-      
-      /* Check if virtual page already allocated */
-      struct thread *t = thread_current ();
-      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
-      
-      if (kpage == NULL){
-        
-        /* Get a new page of memory. */
-        kpage = palloc_get_page (PAL_USER);
-        if (kpage == NULL){
+
+      struct spte *spte = malloc(sizeof(struct spte));
+
+      if (!spte) {
           return false;
-        }
-        
-        /* Add the page to the process's address space. */
-        if (!install_page (upage, kpage, writable)) 
-        {
-            frame_free(kpage);
-          return false; 
-        }     
-        
-      } else {
-        
-        /* Check if writable flag for the page should be updated */
-        if(writable && !pagedir_is_writable(t->pagedir, upage)){
-          pagedir_set_writable(t->pagedir, upage, writable); 
-        }
-        
       }
 
-      /* Load data into the page. */
-      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
-        return false; 
+      spte->upage = upage;
+      spte->type = PAGE_FILE;
+      spte->writable = writable;
+      spte->offset = ofs;
+      spte->read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
+      spte->is_in_memory = false;
+
+      if (!spt_insert(thread_current(), spte)) {
+          free(spte);
+          return false;
       }
-      memset (kpage + page_read_bytes, 0, page_zero_bytes);
 
       /* Advance. */
       read_bytes -= page_read_bytes;
@@ -609,18 +632,24 @@ setup_stack (void **esp)
   //question: just to confirm, we have no way of accessing upage right?
   //questoin: do we disable interrupts ? and is passing in the thread, instead of calling thread in frame allocate good design?
   void *upage = (void *)((uint8_t *)PHYS_BASE - PGSIZE);
-  kpage = (uint8_t *)frame_allocate(upage, thread_current());
 
-  if (kpage != NULL)
-    {
-      success = install_page (upage, kpage, true);
-      if (success){
-        *esp = PHYS_BASE;
-      }
-      else
-        frame_free(kpage);
-    }
-  return success;
+  struct spte *spte = malloc(sizeof(struct spte));
+  if (!spte) {
+      return false;
+  }
+
+  spte->upage = upage;
+  spte->type = PAGE_ZERO;
+  spte->writable = true;
+  spte->is_in_memory = false;
+
+  if (!spt_insert(thread_current()), spte) {
+      free(spte);
+      return false;
+  }
+
+  *esp = PHYS_BASE;
+  return true;
 }
 
 /* Adds a mapping from user virtual address UPAGE to kernel

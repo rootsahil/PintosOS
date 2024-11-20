@@ -6,12 +6,42 @@
 #include "threads/thread.h"
 #include "userprog/child_parent_map.h"
 #include "lib/user/syscall.h"
+#include "vm/spt.h"
+#include "vm/frametable.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
 
 static void kill (struct intr_frame *);
 static void page_fault (struct intr_frame *);
+
+typedef void (*page_load_func)(struct spte *entry, void *frame);
+#define MAX_STACK_SIZE (8 * 1024 * 1024)
+
+void page_load_file(struct spte *entry, void *frame);
+void page_load_swap(struct spte *entry, void *frame);
+void page_load_zero(struct spte *entry, void *frame);
+
+void page_load_file(struct spte *entry, void *frame) {
+    file_seek(entry->file, entry->offset);
+    int bytes_read = file_read(entry->file, frame, entry->read_bytes);
+
+    if (bytes_read != (int) entry->read_bytes) {
+        frame_free(frame);
+        printf("%s: There was an error when we tried to load in a file (check page fault in eception.c)\n", thread_current()->name);
+        thread_exit();
+    }
+
+    memset(frame + entry->read_bytes, 0, entry->zero_bytes);
+}
+
+void page_load_swap(struct spte *entry, void *frame) {
+    swap_in(entry->swap_slot, frame);
+}
+
+void page_load_zero(struct spte *entry, void *frame) {
+    memset(frame, 0, PGSIZE);
+}
 
 /* Registers handlers for interrupts that can be caused by user
    programs.
@@ -154,16 +184,76 @@ page_fault (struct intr_frame *f)
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  /* To implement virtual memory, delete the rest of the function
-     body, and replace it with code that brings in the page to
-     which fault_addr refers. */
-//   printf ("Page fault at %p: %s error %s page in %s context.\n",
-//           fault_addr,
-//           not_present ? "not present" : "rights violation",
-//           write ? "writing" : "reading",
-//           user ? "user" : "kernel");
-//   kill (f);
-   exit(-1);
+  struct thread *cur = thread_current();
+  void *esp = user ? f->esp : cur->saved_esp;
+
+  //(f->error_code & PF_W && !spte->writable)
+
+  //checking if the fault is valid
+  if (!not_present || !is_user_vaddr(fault_addr)) {
+      printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name)
+      thread_exit();
+  }
+
+  struct spte *spte = spt_lookup(cur, fault_addr);
+
+  //checking if it's a stack growth case
+  if (spte == NULL && fault_addr >= esp - 32 && fault_addr < PHYS_BASE) {
+
+      if (PHYS_BASE - fault_addr > MAX_STACK_SIZE) {
+          printf("%s: Stack exceeded maximum size limit in page fault in exception c.\n", cur->name);
+          thread_exit();
+      }
+
+      void *upage = pg_round_down(fault_addr);
+
+      *spte = malloc(sizeof (struct spte));
+      if (!spte) {
+          printf("%s: Out of memory while handling stack growth.\n", cur->name);
+          thread_exit();
+      }
+
+      spte->upage = upage;
+      spte->type = PAGE_ZERO;
+      spte->writable = true;
+
+      if (!spt_insert(cur, spte)) {
+          free(spte);
+          printf("%s: Failed to insert stack page into SPT.\n", cur->name);
+          thread_exit();
+      }
+    }
+  }
+
+  if (!spte || (f->error_code & PF_W && !spte->writable)) {
+      printf("%s: Invalid memory access at %p\n", cur->name, fault_addr);
+      thread_exit();
+  }
+
+  void *frame = frame_allocate(fault_addr, cur);
+
+  if (!frame) {
+      printf("%s: Out of memory during page fault handling. We were trying to allocate a frame.\n", cur->name)
+      thread_exit();
+  }
+
+  page_load_func loading_function = page_load_handlers[spte->type];
+
+  //loading spte into memory and deleting its entry in the spt
+  if (loading_function) {
+      loading_function(spte, frame);
+      spte->is_in_memory = false
+  } else {
+      //whenever we have an spte it should have a type defined!!! so we shouldnt reach here
+      ASSERT(FALSE)
+  }
+
+  //setting the page dir for current thread
+  if (!pagedir_set_page(cur->pagedir, spte->upage, frame, spte->writable)) {
+      frame_free(frame);
+      printf("%s: Threre was an error when we tried to set the page in pagedir (in exception.c).\n", cur->name);
+      thread_exit();
+  }
 
 }
 

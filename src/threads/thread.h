@@ -139,6 +139,10 @@ struct thread
 
 #endif
 
+
+   struct hash spt;
+   void *saved_user_esp; //useufl for giving us access to esp when in kenrel mode in page fault
+
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
   };
