@@ -1,4 +1,5 @@
 #include "userprog/process.h"
+#include "vm/frametable.h"
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -570,7 +571,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
         /* Add the page to the process's address space. */
         if (!install_page (upage, kpage, writable)) 
         {
-          palloc_free_page (kpage);
+            frame_free(kpage);
           return false; 
         }     
         
@@ -605,15 +606,19 @@ setup_stack (void **esp)
   uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
-  if (kpage != NULL) 
+  //question: just to confirm, we have no way of accessing upage right?
+  //questoin: do we disable interrupts ? and is passing in the thread, instead of calling thread in frame allocate good design?
+  void *upage = (void *)((uint8_t *)PHYS_BASE - PGSIZE);
+  kpage = (uint8_t *)frame_allocate(upage, thread_current());
+
+  if (kpage != NULL)
     {
-      success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
+      success = install_page (upage, kpage, true);
       if (success){
         *esp = PHYS_BASE;
       }
       else
-        palloc_free_page (kpage);
+        frame_free(kpage);
     }
   return success;
 }
