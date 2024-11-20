@@ -614,6 +614,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       spte->offset = ofs;
       spte->read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       spte->is_in_memory = false;
+      spte -> is_in_swap = false;
 
       if (!spt_insert(thread_current(), spte)) {
           free(spte);
@@ -648,6 +649,7 @@ setup_stack (void **esp)
   spte->upage = upage;
   spte->type = PAGE_ZERO;
   spte->writable = true;
+  spte->is_in_memory = false;
   spte->is_in_memory = false;
 
   if (!spt_insert(thread_current()), spte) {
@@ -746,6 +748,7 @@ void process_vm_cleanup(struct thread *t) {
             hash_delete(&frame_table, &frame->hash_elem);
             free(frame);
         } else if (entry->type == PAGE_SWAP) {
+            swap_free(entry->swap_slot) //TODO: undestand differences between swap free and swap drop
             swap_drop(entry->swap_slot);
         }
 

@@ -3,6 +3,8 @@
 #include "threads/malloc.h"
 #include "lib/kernel/hash.h"
 #include "threads/synch.h"
+#include "spt.h"
+#include "vm/filemap.h"
 
 static struct hash frame_table;
 static struct lock frame_table_lock;
@@ -108,4 +110,66 @@ struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) 
     }
 
     return fte;
+}
+
+struct frame_entry *select_victim_frame(void) {
+
+    struct hash_iterator clock_hand;
+    bool init = false;
+
+    if (!init) {
+        hash_first(&clock_hand, &frame_table);
+        init = true;
+    }
+
+    while(true) {
+
+        if (!hash_next(&clock_hand)) {
+
+            hash_first(&clock_hand, &frame_table);
+            continue;
+        }
+
+        struct frame_entry *fte = hash_entry(hash_cur(&clock_hand));
+
+        if (pagedir_is_accessed(fte->owner->pagedir, fte-> page)) {
+            pagedir_set_accessed(fte->owner->pagedir, fte->page, false );
+
+        } else {
+            return fte;
+        }
+
+
+    }
+
+
+}
+
+void *frame_evict(void) {
+    lock_acquire(&frame_table_lock);
+
+    struct frame_entry *victim = select_victim_frame();
+
+    if (victim == NULL) {
+        PANIC("no frame is availabe : (");
+    }
+
+    struct thread *owner = victim->owner;
+    struct spte *spte = spt_lookup(owner, victim->page);
+
+    if (spte->type == PAGE_FILE && !spte->writable) {
+        spte->is_in_memory = false;
+    } else if (pagedir_is_dirty(victim->owner->pagedir, spte->upage)) {
+        spte->swap_slot = swap_out(victim->frame_addr);
+        spte->is_in_memory = false;
+        spte->is_in_swap = true;
+    } else {
+        spte->is_in_memory = false;
+    }
+
+    hash_delete(&frame_table, &victim->hash_elem);
+    fm_table_decrement_ref(victim->frame_addr);
+
+    pagedir_clear_page(victim->owner->pagedir, spte->upage);
+    lock_release(&frame_table_lock);
 }

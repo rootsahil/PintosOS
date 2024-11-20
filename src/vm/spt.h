@@ -21,6 +21,7 @@ struct spte {
     enum page_type type;             // Type of page
     bool writable;                   // Is the page writable?
     bool is_in_memory;               // TODO: Remember to set this to false when we evict a frame
+    bool is_in_swap;
 
     struct file *file;               // File backing the page (if the type of page is PAGE_FILE)
     off_t offset;                    // Offset in file

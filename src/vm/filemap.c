@@ -3,6 +3,7 @@
 #include <debug.h>
 #include <string.h>
 #include "threads/malloc.h"
+#include "vm/filemap.h"
 
 /* Global FM Table instance. */
 static struct fm_table global_fm_table;
@@ -101,6 +102,7 @@ fm_table_decrement_ref(struct fme *entry) {
     entry->ref_count--;
     if (entry->ref_count == 0) {
         hash_delete(&global_fm_table.table, &entry->hash_elem);
+        frame_free(entry->frame_addr);
         free(entry);
     }
     lock_release(&global_fm_table.lock);

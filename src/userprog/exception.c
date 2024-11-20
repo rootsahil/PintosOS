@@ -261,6 +261,7 @@ page_fault (struct intr_frame *f)
       spte->upage = upage;
       spte->type = PAGE_ZERO;
       spte->writable = true;
+      spte->is_in_swap = false;
 
       if (!spt_insert(cur, spte)) {
           free(spte);

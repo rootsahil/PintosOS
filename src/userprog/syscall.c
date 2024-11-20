@@ -450,6 +450,7 @@ mapid_t mmap(int fd, void *addr) {
         spte->writable = true; // Question: i didnt know how to get this so allow writing by default
         spte->is_in_memory = false;
 
+
         if (!spt_insert(cur, spte)) {
             free(spte);
             munmap(cur->next_mapping_id);
