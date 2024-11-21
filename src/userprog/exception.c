@@ -39,6 +39,8 @@ void page_load_file(struct spte *entry, void *frame) {
         }
 
         memset(frame + entry->read_bytes, 0, entry->zero_bytes);
+        frame_insert(frame, entry->upage, thread_current());
+
         return;
     }
 
@@ -64,7 +66,7 @@ void page_load_file(struct spte *entry, void *frame) {
         }
 
         memset(frame + entry->read_bytes, 0, entry->zero_bytes);
-
+        fm_table_insert(entry->file, entry->offset, entry->read_bytes, entry->zero_bytes, frame);
     }
 
     //update page dir
@@ -72,9 +74,9 @@ void page_load_file(struct spte *entry, void *frame) {
         PANIC("we have failed to update the page directory, when mapping the already existing frame to our fault address in page_load_file() in exception.c")
     }
 
-    //update supplemental page table
-
-
+    //update supplemental page table - should i update supp page tbale here since ill have to do it for if fme exists and fme doesnt eist
+    spte->is_in_memory = true;
+    spte->is_in_swap = false;
 
 
 }
