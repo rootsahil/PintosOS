@@ -1,7 +1,7 @@
 #include "userprog/syscall.h"
 #include "process.h"
-#include "file.h"
-#include "spt.h"
+#include "filesys/file.h"
+#include "vm/spt.h"
 #include "vm/memorymappedfiles.h"
 
 #define SYSTEM_CONSOLE 1
@@ -66,7 +66,7 @@ syscall_handler (struct intr_frame *f UNUSED)
 
   //question: why didn't we consider the case for esp not being stored in esp because of the mode its in.
 
-  void *esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
+  esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
 
   safe_access_page(esp, sizeof(void*));
 
@@ -206,7 +206,7 @@ syscall_handler (struct intr_frame *f UNUSED)
   
 }
 
-static void sys_exit(int status) {
+void sys_exit(int status) {
 
   // Update exit status in parent-child map
   struct thread *cur = thread_current();
@@ -420,19 +420,19 @@ mapid_t mmap(int fd, void *addr) {
     file = file_reopen(file);
     if (!file) return -1;
 
-    off_t file_length = file_length(file);
+    off_t f_length = file_length(file);
     void *current_addr = addr;
     off_t offset = 0;
 
-    struct mmap_entry *entry = mmap_insert(&cur->mmap_table, cur->next_mapping_id, file, addr, file_length);
+    struct mmap_entry *entry = mmap_insert(&cur->mmap_table, cur->next_mapping_id, file, addr, f_length);
     if (!entry) {
         file_close(file);
         return -1;
     }
 
     // Add pages to supplemental page table
-    while (file_length > 0) {
-        size_t read_bytes = file_length < PGSIZE ? file_length : PGSIZE;
+    while (f_length > 0) {
+        size_t read_bytes = f_length < PGSIZE ? f_length : PGSIZE;
         size_t zero_bytes = PGSIZE - read_bytes;
 
         struct spte *spte = malloc(sizeof(struct spte));
@@ -459,7 +459,7 @@ mapid_t mmap(int fd, void *addr) {
 
         current_addr += PGSIZE;
         offset += read_bytes;
-        file_length -= read_bytes;
+        f_length -= read_bytes;
     }
 
     return cur->next_mapping_id++;

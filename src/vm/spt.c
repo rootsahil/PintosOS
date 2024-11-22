@@ -2,16 +2,10 @@
 // Created by sr1923 on 20/11/24
 //
 
-#include "vm/supplemental_page_table.h"
+#include "vm/spt.h"
 #include "lib/kernel/hash.h"
 #include "threads/malloc.h"
-
-//This is a lookup table (helps us avoid the switch case)
-static page_load_func page_load_handlers[] = {
-        [PAGE_FILE] = page_load_file,
-        [PAGE_SWAP] = page_load_swap,
-        [PAGE_ZERO] = page_load_zero,
-};
+#include "userprog/exception.h"
 
 unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);

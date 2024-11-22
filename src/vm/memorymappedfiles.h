@@ -7,6 +7,7 @@
 
 #include <hash.h>
 #include "filesys/file.h"
+#include "user/syscall.h"
 
 /* Memory-mapped file entry. */
 struct mmap_entry {

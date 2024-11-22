@@ -14,6 +14,7 @@
 #include "filesys/file.h"
 #include "filesys/inode.h"
 #include "devices/input.h"
+#include "vm/frametable.h"
 
 
 void syscall_init (void);

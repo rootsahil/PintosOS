@@ -209,7 +209,7 @@ thread_create (const char *name, int priority,
   #endif
 
   #ifdef  VM
-  spt_init(t)
+  spt_init(t); 
   #endif
     mmap_table_init(&t->mmap_table);
     t->next_mapping_id = 1;

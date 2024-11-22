@@ -6,9 +6,6 @@
 #include "spt.h"
 #include "vm/filemap.h"
 
-static struct hash frame_table;
-static struct lock frame_table_lock;
-
 unsigned frame_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct frame_entry *fte = hash_entry(e, struct frame_entry, hash_elem);
     return hash_bytes(&fte->page, sizeof fte->page);
