@@ -18,7 +18,15 @@ static void kill (struct intr_frame *);
 static void page_fault (struct intr_frame *);
 
 typedef void (*page_load_func)(struct spte *entry, void *frame);
-#define MAX_STACK_SIZE (8 * 1024 * 1024)
+
+//This is a lookup table for the different types of pages that we can have
+static page_load_func page_load_handlers[] = {
+        [PAGE_FILE] = page_load_file,
+        [PAGE_SWAP] = page_load_swap,
+        [PAGE_ZERO] = page_load_zero,
+};
+
+#define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 
 void page_load_file(struct spte *entry, void *frame);
 void page_load_swap(struct spte *entry, void *frame);
@@ -52,7 +60,7 @@ void page_load_file(struct spte *entry, void *frame) {
         frame_free(frame);
         frame = existing_fme->frame_addr;
         
-        fm_table_increment_ref()
+        fm_table_increment_ref(existing_fme);
 
     } else {
 
@@ -231,14 +239,12 @@ page_fault (struct intr_frame *f)
   user = (f->error_code & PF_U) != 0;
 
   struct thread *cur = thread_current();
-  void *esp = user ? f->esp : cur->saved_esp;
-
-  //(f->error_code & PF_W && !spte->writable)
+  void *esp = user ? f->esp : cur->saved_user_esp;
 
   //checking if the fault is valid
   if (!not_present || !is_user_vaddr(fault_addr)) {
-      printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name)
-      thread_exit();
+    printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name);
+    thread_exit();
   }
 
 
@@ -254,24 +260,21 @@ page_fault (struct intr_frame *f)
 
       void *upage = pg_round_down(fault_addr);
 
-      *spte = malloc(sizeof (struct spte));
+      spte = malloc(sizeof (struct spte));
       if (!spte) {
           printf("%s: Out of memory while handling stack growth.\n", cur->name);
           thread_exit();
       }
 
-      spte->upage = upage;
-      spte->type = PAGE_ZERO;
-      spte->writable = true;
-      spte->is_in_swap = false;
+      
 
-      if (!spt_insert(cur, spte)) {
+      if (!spt_insert(cur, upage, PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
           free(spte);
           printf("%s: Failed to insert stack page into SPT.\n", cur->name);
           thread_exit();
       }
     }
-  }
+  
 
   if (!spte || (f->error_code & PF_W && !spte->writable)) {
       printf("%s: Invalid memory access at %p\n", cur->name, fault_addr);
@@ -281,20 +284,18 @@ page_fault (struct intr_frame *f)
   void *frame = frame_allocate(fault_addr, cur);
 
   if (!frame) {
-      printf("%s: Out of memory during page fault handling. We were trying to allocate a frame.\n", cur->name)
+      printf("%s: Out of memory during page fault handling. We were trying to allocate a frame.\n", cur->name);
       thread_exit();
   }
 
   page_load_func loading_function = page_load_handlers[spte->type];
 
   //loading spte into memory and deleting its entry in the spt
-  if (loading_function) {
-      loading_function(spte, frame);
-      spte->is_in_memory = true
-  } else {
-      //whenever we have an spte it should have a type defined!!! so we shouldnt reach here
-      ASSERT(FALSE)
-  }
+  ASSERT (loading_function != NULL);
+
+  loading_function(spte, frame);
+  spte->is_in_memory = true;
+
 
   //setting the page dir for current thread
   if (!pagedir_set_page(cur->pagedir, spte->upage, frame, spte->writable)) {
@@ -302,6 +303,6 @@ page_fault (struct intr_frame *f)
       printf("%s: Threre was an error when we tried to set the page in pagedir (in exception.c).\n", cur->name);
       thread_exit();
   }
-
 }
+
 

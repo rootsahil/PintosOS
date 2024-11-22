@@ -3,15 +3,22 @@
 //
 #include "memorymappedfiles.h"
 #include "threads/palloc.h"
-#include "threads/malloc.h"
+#include "threads/malloc.h" 
 #include "threads/synch.h"
+#include "hash.h"
+#include "filesys/file.h"
+
 
 struct mmap_entry {
     mapid_t mapping_id;     // Unique ID for this mapping.
     struct file *file;      // File backing this mapping.
     void *start_addr;       // Start of the mapped region in virtual memory.
     size_t length;          // Length of the mapping in bytes.
-    struct list_elem elem;  // List element for mmap_list.
+    
+    struct list_elem elem;  // TODO: figure out why i was using this? 
+
+
+    struct hash_elem hash_elem; // Hash table element for mmap table.
 };
 
 unsigned mmap_hash_func(const struct hash_elem *e, void *aux UNUSED) {

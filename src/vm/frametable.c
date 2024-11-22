@@ -7,41 +7,48 @@
 #include "vm/filemap.h"
 
 static struct hash frame_table;
+static struct list recency_list;  // List of frame entries ordered by recency
+static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 
+static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
+static void *frame_evict(void);
+static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
+static struct frame_entry *select_victim_frame(void);
+static struct frame_entry *frame_lookup(void *frame_addr);
+
+static 
 unsigned frame_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct frame_entry *fte = hash_entry(e, struct frame_entry, hash_elem);
-    return hash_bytes(&fte->page, sizeof fte->page);
+    return hash_bytes(&fte->frame_addr, sizeof fte->frame_addr);
 }
-
+static 
 bool frame_less_func(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct frame_entry *fte_a = hash_entry(a, struct frame_entry, hash_elem);
     const struct frame_entry *fte_b = hash_entry(b, struct frame_entry, hash_elem);
-    return fte_a->page < fte_b->page;
+    return fte_a->frame_addr < fte_b->frame_addr;
 }
 
 void init_frame_table(void) {
+    list_init(&recency_list);
     hash_init(&frame_table, frame_hash_func, frame_less_func, NULL);
     lock_init(&frame_table_lock);
-
-    //TODO: Initialise clock
+    clock_hand = NULL;
 }
 
 void *frame_allocate(void *page, struct thread *owner) {
     lock_acquire(&frame_table_lock);
+
+    // Obtain frame from user pool
     void *frame = palloc_get_page(PAL_USER);
     if (frame == NULL) {
-        lock_release(&frame_table_lock);
-        PANIC("Out of memory: Cannot allocate frame");
-
-        //TODO: Call the clock eviction func
+        // Evict frame using clock algorithm
+        frame_evict();
+        frame = palloc_get_page(PAL_USER);        
     }
 
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
-    if (fte == NULL) {
-        lock_release(&frame_table_lock);
-        PANIC("Out of memory: Cannot allocate frame table entry");
-    }
+    ASSERT (fte != NULL);
 
     fte->frame_addr = frame;
     fte->owner = owner;
@@ -52,22 +59,16 @@ void *frame_allocate(void *page, struct thread *owner) {
     return frame;
 }
 
+// Free the frame and remove the entry from the frame table
 void frame_free(void *frame) {
     lock_acquire(&frame_table_lock);
-    struct hash_iterator i;
-    hash_first(&i, &frame_table);
-    while (hash_next(&i)) {
-        struct frame_entry *fte = hash_entry(hash_cur(&i), struct frame_entry, hash_elem);
-        if (fte->frame_addr == frame) {
-            hash_delete(&frame_table, &fte->hash_elem);
-            palloc_free_page(frame);
-            free(fte);
-            lock_release(&frame_table_lock);
-            return;
-        }
+    struct frame_entry *fte = frame_lookup(frame);
+    if (fte != NULL) {
+        hash_delete(&frame_table, &fte->hash_elem);
+        palloc_free_page(fte->frame_addr);
+        free(fte);
     }
     lock_release(&frame_table_lock);
-    PANIC("Frame not found in frame table");
 }
 
 void destroy_frame_table(void) {
@@ -75,21 +76,29 @@ void destroy_frame_table(void) {
     hash_destroy(&frame_table, frame_table_destructor);
     lock_release(&frame_table_lock);
 }
-
+static 
 void frame_table_destructor(struct hash_elem *e, void *aux UNUSED) {
     struct frame_entry *fte = hash_entry(e, struct frame_entry, hash_elem);
     palloc_free_page(fte->frame_addr);
     free(fte);
 }
 
-struct frame_entry *frame_lookup(void *page) {
-    struct frame_entry temp;
-    temp.page = page;
+static 
+struct frame_entry *frame_lookup(void *frame_addr) {
+    lock_acquire(&frame_table_lock);
+    struct frame_entry tmp;
+    tmp.frame_addr = frame_addr;
 
-    struct hash_elem *e = hash_find(&frame_table, &temp.hash_elem);
-    return e != NULL ? hash_entry(e, struct frame_entry, hash_elem) : NULL;
+    struct hash_elem *e = hash_find(&frame_table, &tmp.hash_elem);
+    if (e == NULL){
+        return NULL;
+    }
+    struct frame_entry *res = hash_entry(e, struct frame_entry, hash_elem);
+    lock_release(&frame_table_lock);
+    return res;
 }
 
+static 
 struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) {
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     if (fte == NULL) {
@@ -112,46 +121,54 @@ struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) 
     return fte;
 }
 
+static
 struct frame_entry *select_victim_frame(void) {
-
-    struct hash_iterator clock_hand;
-    bool init = false;
-
-    if (!init) {
-        hash_first(&clock_hand, &frame_table);
-        init = true;
+    lock_acquire(&frame_table_lock);
+    
+    if (list_empty(&recency_list)) {
+        lock_release(&frame_table_lock);
+        return NULL;
     }
 
-    while(true) {
+    // Initialize clock_hand if needed
+    if (clock_hand == NULL || clock_hand == list_end(&recency_list)) {
+        clock_hand = list_begin(&recency_list);
+    }
 
-        if (!hash_next(&clock_hand)) {
+    while (true) {
+        struct frame_entry *fte = list_entry(clock_hand, struct frame_entry, list_elem);
 
-            hash_first(&clock_hand, &frame_table);
-            continue;
-        }
-
-        struct frame_entry *fte = hash_entry(hash_cur(&clock_hand));
-
-        if (pagedir_is_accessed(fte->owner->pagedir, fte-> page)) {
-            pagedir_set_accessed(fte->owner->pagedir, fte->page, false );
-
+        if (pagedir_is_accessed(fte->owner->pagedir, fte->page)) {
+            pagedir_set_accessed(fte->owner->pagedir, fte->page, false);
+            clock_hand = list_next(clock_hand);
+            if (clock_hand == list_end(&recency_list)) {
+                clock_hand = list_begin(&recency_list);
+            }
         } else {
+            // Move clock hand before returning
+            clock_hand = list_next(clock_hand);
+            if (clock_hand == list_end(&recency_list)) {
+                clock_hand = list_begin(&recency_list);
+            }
+            lock_release(&frame_table_lock);
             return fte;
         }
-
-
     }
-
-
 }
-
+static 
 void *frame_evict(void) {
     lock_acquire(&frame_table_lock);
 
     struct frame_entry *victim = select_victim_frame();
+    
+    // Remove frame from frame table 
+    // or do we directly swap? 
+    // we could potentially just directly swap the owner of the frame.
+    // instead of freeing it and then swapping it
+    frame_free(victim->frame_addr);
 
     if (victim == NULL) {
-        PANIC("no frame is availabe : (");
+        PANIC("no frame is available : (");
     }
 
     struct thread *owner = victim->owner;
@@ -159,11 +176,16 @@ void *frame_evict(void) {
 
     if (spte->type == PAGE_FILE && !spte->writable) {
         spte->is_in_memory = false;
-    } else if (pagedir_is_dirty(victim->owner->pagedir, spte->upage)) {
+    } 
+
+    // Write back to swap
+    else if (pagedir_is_dirty(victim->owner->pagedir, spte->upage)) {
         spte->swap_slot = swap_out(victim->frame_addr);
         spte->is_in_memory = false;
         spte->is_in_swap = true;
-    } else {
+    } 
+
+    else {
         spte->is_in_memory = false;
     }
 

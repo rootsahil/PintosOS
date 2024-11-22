@@ -67,7 +67,7 @@ syscall_handler (struct intr_frame *f UNUSED)
   //question: why didn't we consider the case for esp not being stored in esp because of the mode its in.
 
   void *esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
-
+  thread_current()->saved_user_esp = esp;
   safe_access_page(esp, sizeof(void*));
 
   int syscall_number = *((int*)esp);
@@ -441,17 +441,10 @@ mapid_t mmap(int fd, void *addr) {
             return -1;
         }
 
-        spte->upage = current_addr;
-        spte->type = PAGE_FILE;
-        spte->file = file;
-        spte->offset = offset;
-        spte->read_bytes = read_bytes;
-        spte->zero_bytes = zero_bytes;
-        spte->writable = true; // Question: i didnt know how to get this so allow writing by default
-        spte->is_in_memory = false;
 
-
-        if (!spt_insert(cur, spte)) {
+        // Question: i didnt know how to get this so allow writing by default
+        if (!spt_insert(cur, current_addr, PAGE_FILE, true, file, 
+                        offset, read_bytes, zero_bytes, 0)) {
             free(spte);
             munmap(cur->next_mapping_id);
             return -1;

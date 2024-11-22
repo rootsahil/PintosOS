@@ -608,15 +608,8 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
           return false;
       }
 
-      spte->upage = upage;
-      spte->type = PAGE_FILE;
-      spte->writable = writable;
-      spte->offset = ofs;
-      spte->read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
-      spte->is_in_memory = false;
-      spte -> is_in_swap = false;
-
-      if (!spt_insert(thread_current(), spte)) {
+      if (!spt_insert(thread_current(), upage, PAGE_FILE, writable, file, 
+                      ofs, read_bytes < PGSIZE ? read_bytes : PGSIZE , page_zero_bytes, 0)) {
           free(spte);
           return false;
       }
@@ -646,13 +639,9 @@ setup_stack (void **esp)
       return false;
   }
 
-  spte->upage = upage;
-  spte->type = PAGE_ZERO;
-  spte->writable = true;
-  spte->is_in_memory = false;
-  spte->is_in_memory = false;
 
-  if (!spt_insert(thread_current()), spte) {
+
+  if (!spt_insert(thread_current(), upage, PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
       free(spte);
       return false;
   }

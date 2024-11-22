@@ -2,16 +2,10 @@
 // Created by sr1923 on 20/11/24
 //
 
-#include "vm/supplemental_page_table.h"
+#include "vm/spt.h"
 #include "lib/kernel/hash.h"
 #include "threads/malloc.h"
 
-//This is a lookup table (helps us avoid the switch case)
-static page_load_func page_load_handlers[] = {
-        [PAGE_FILE] = page_load_file,
-        [PAGE_SWAP] = page_load_swap,
-        [PAGE_ZERO] = page_load_zero,
-};
 
 unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);
@@ -28,12 +22,29 @@ void spt_init(struct thread *t) {
     hash_init(&t->spt, spte_hash, spte_less, NULL);
 }
 
-bool spt_insert(struct thread *t, struct spte *entry) {
+bool spt_insert(struct thread *t, void *upage, enum page_type type, bool writable,
+                struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, 
+                size_t swap_slot) 
+{
+    struct spte *entry = malloc(sizeof(struct spte));
+    ASSERT (entry != NULL);
+    entry->upage = upage;
+    entry->type = type;
+    entry->writable = writable;
+    entry->is_in_memory = false;
+    entry->is_in_swap = false;
+    entry->file = file;
+    entry->offset = offset;
+    entry->read_bytes = read_bytes;
+    entry->zero_bytes = zero_bytes;
+    entry->swap_slot = swap_slot;
+
     struct hash_elem *result = hash_insert(&t->spt, &entry->hash_elem);
     return result == NULL;
 }
 
 struct spte *spt_lookup(struct thread *t, void *upage) {
+    upage = pg_round_down(upage);
     struct spte temp;
     temp.upage = upage;
 
@@ -43,7 +54,7 @@ struct spte *spt_lookup(struct thread *t, void *upage) {
 
 void spt_delete(struct thread *t, void *upage) {
     struct spte temp;
-    temp.upage = upage;
+    temp.upage = pg_round_down(upage);
 
     struct hash_elem *e = hash_delete(&t->spt, &temp.hash_elem);
     if (e) {

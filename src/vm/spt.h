@@ -23,6 +23,7 @@ struct spte {
     bool is_in_memory;               // TODO: Remember to set this to false when we evict a frame
     bool is_in_swap;
 
+    /* For memory mapped files */
     struct file *file;               // File backing the page (if the type of page is PAGE_FILE)
     off_t offset;                    // Offset in file
     size_t read_bytes;               // Bytes to read from file
@@ -35,7 +36,9 @@ struct spte {
 
 void spt_init(struct thread *t);
 
-bool spt_insert(struct thread *t, struct spte *entry);
+bool spt_insert(struct thread *t, void *upage, enum page_type type, bool writable,
+                struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, 
+                size_t swap_slot);
 
 struct spte *spt_lookup(struct thread *t, void *upage);
 
