@@ -62,7 +62,11 @@
         "stack": "c",
         "unordered_map": "c",
         "input.h": "c",
-        "spt.h": "c"
+        "spt.h": "c",
+        "malloc.h": "c",
+        "filemap.h": "c",
+        "exception.h": "c",
+        "memorymappedfiles.h": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

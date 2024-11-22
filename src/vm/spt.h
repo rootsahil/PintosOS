@@ -8,6 +8,7 @@
 #include "lib/kernel/hash.h"
 #include "filesys/file.h"
 #include "threads/thread.h"
+#include "userprog/exception.h"
 
 enum page_type {
     PAGE_FILE,

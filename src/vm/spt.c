@@ -5,7 +5,11 @@
 #include "vm/spt.h"
 #include "lib/kernel/hash.h"
 #include "threads/malloc.h"
+<<<<<<< HEAD
 
+=======
+#include "userprog/exception.h"
+>>>>>>> 4a80acf938ad4d5cb1966ed6c70804b6da0de164
 
 unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);

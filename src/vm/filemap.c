@@ -5,8 +5,8 @@
 #include "threads/malloc.h"
 #include "vm/filemap.h"
 
-/* Global FM Table instance. */
-static struct fm_table global_fm_table;
+// /* Global FM Table instance. */
+// struct fm_table global_fm_table;
 
 
 static unsigned

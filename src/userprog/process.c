@@ -4,6 +4,7 @@
 #include "vm/filemap.h"
 #include "devices/swap.h"
 #include "vm/memorymappedfiles.h"
+#include <stdlib.h>
 
 /* Maps child id to parent id*/
 struct hash child_to_parent;
@@ -119,7 +120,7 @@ start_process (void *file_name_)
       if (PHYS_BASE - esp > PGSIZE) {
         free(argv);
         free(file_name);
-        exit(-1);
+        sys_exit(-1);
       }
       push(&esp, len, token);
       
@@ -144,7 +145,7 @@ start_process (void *file_name_)
   int remaining_bytes = (argc+4) * sizeof(void*) + padding;
   if (PHYS_BASE - PGSIZE > esp - remaining_bytes){
     free(argv);
-    exit(-1);
+    sys_exit(-1);
   }
   push_zeros(&esp, padding);
 
@@ -734,10 +735,10 @@ void process_vm_cleanup(struct thread *t) {
                 frame_free(frame->frame_addr);
             }
 
-            hash_delete(&frame_table, &frame->hash_elem);
+            hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
             free(frame);
         } else if (entry->type == PAGE_SWAP) {
-            swap_free(entry->swap_slot) //TODO: undestand differences between swap free and swap drop
+            swap_free(entry->swap_slot); //TODO: undestand differences between swap free and swap drop
             swap_drop(entry->swap_slot);
         }
 
@@ -756,7 +757,7 @@ void process_vm_cleanup(struct thread *t) {
 
 struct file *process_get_file(int fd, struct thread *t) {
 
-    return (fd < 2 || fd >= t->next_fd) ? NULL : t->fd_table[fd];
+    return (fd < 2 || fd >= t->next_fd) ? NULL : fd_table_find(t, fd);
 
 }
 
@@ -773,7 +774,7 @@ bool validate_mmap_input(int fd, void *addr) {
         return false;
     }
 
-    struct file *file = process_get_file(fd);
+    struct file *file = process_get_file(fd, thread_current()); //TODO idek if this is the right thread
     if (file == NULL || file_length(file) == 0) {
         return false;
     }

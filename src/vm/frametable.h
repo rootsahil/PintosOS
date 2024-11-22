@@ -5,6 +5,9 @@
 #include "threads/thread.h"
 #include "lib/kernel/hash.h"
 
+struct hash frame_table;
+struct lock frame_table_lock;
+
 struct frame_entry {
     void *frame_addr;      // Physical address of the frame
     void *page;            // Virtual address mapped to the frame

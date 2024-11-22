@@ -1,9 +1,12 @@
-#ifndef VM_FM_TABLE_H
-#define VM_FM_TABLE_H
+#ifndef FILEMAP_H
+#define FILEMAP_H
 
 #include <hash.h>
 #include "filesys/file.h"
 #include "threads/synch.h"
+
+/* Global FM Table instance. */
+struct fm_table global_fm_table;
 
 struct fme {
     struct file *file;          // File backing this entry.

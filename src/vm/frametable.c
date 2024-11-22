@@ -6,6 +6,7 @@
 #include "spt.h"
 #include "vm/filemap.h"
 
+<<<<<<< HEAD
 static struct hash frame_table;
 static struct list recency_list;  // List of frame entries ordered by recency
 static struct list_elem *clock_hand;
@@ -18,6 +19,8 @@ static struct frame_entry *select_victim_frame(void);
 static struct frame_entry *frame_lookup(void *frame_addr);
 
 static 
+=======
+>>>>>>> 4a80acf938ad4d5cb1966ed6c70804b6da0de164
 unsigned frame_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct frame_entry *fte = hash_entry(e, struct frame_entry, hash_elem);
     return hash_bytes(&fte->frame_addr, sizeof fte->frame_addr);
