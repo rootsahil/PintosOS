@@ -8,6 +8,10 @@
 #include <hash.h>
 #include "filesys/file.h"
 #include "user/syscall.h"
+#include "lib/kernel/hash.h"
+#include "vm/memorymappedfiles.h"
+#include "threads/thread.h"
+#include "threads/synch.h"
 
 /* Memory-mapped file entry. */
 struct mmap_entry {
@@ -30,9 +34,11 @@ struct mmap_table {
 void mmap_table_init(struct mmap_table *mmap_table);
 
 /* Inserts a new memory-mapped file entry into the table. */
-struct mmap_entry *mmap_insert(struct mmap_table *mmap_table,
-                               mapid_t mapping_id, struct file *file,
-                               void *start_addr, size_t length);
+struct mmap_entry *mmap_insert(struct hash *mmap_table, 
+                               mapid_t mapping_id, 
+                               struct file *file, 
+                               void *addr, 
+                               size_t length);
 
 /* Looks up a memory-mapped file entry by mapping ID. */
 struct mmap_entry *mmap_lookup_by_id(struct mmap_table *mmap_table, mapid_t mapping_id);
@@ -41,10 +47,10 @@ struct mmap_entry *mmap_lookup_by_id(struct mmap_table *mmap_table, mapid_t mapp
 struct mmap_entry *mmap_lookup_by_addr(struct mmap_table *mmap_table, void *addr);
 
 /* Removes and cleans up a memory-mapped file entry by mapping ID. */
-void mmap_remove_by_id(struct mmap_table *mmap_table, mapid_t mapping_id);
+void mmap_remove_by_id(struct hash *mmap_table, mapid_t mapping_id);
 
 /* Cleans up and destroys the entire memory-mapped file table. */
-void mmap_table_destroy(struct mmap_table *mmap_table);
+void mmap_table_destroy(struct thread *t);
 
 
 #endif //PINTOS_21TASK3_MEMORYMAPPEDFILES_H

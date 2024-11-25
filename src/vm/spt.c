@@ -65,7 +65,7 @@ void spt_delete(struct thread *t, void *upage) {
 
 
 void spt_destroy(struct thread *t) {
-    hash_destroy(&t->spt, spte_destroy);
+    hash_destroy(&t->spt, spt_destroy);
 }
 
 void spte_destroy(struct hash_elem *e, void *aux UNUSED) {

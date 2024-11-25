@@ -687,7 +687,7 @@ void process_vm_cleanup(struct thread *t) {
 
     //question: because we assumed memory mapped region are all writeable, we dont have to consult filemap right???
     struct hash_iterator mmap_it;
-    hash_first(&mmap_it, &t->mmap_table);
+    hash_first(&mmap_it, &t->mmap_table_);
 
 
     while (hash_next(&mmap_it)) {
@@ -695,7 +695,7 @@ void process_vm_cleanup(struct thread *t) {
         munmap(entry->mapping_id);
     }
 
-    mmap_table_destroy(&t->mmap_table);
+    mmap_table_destroy(&t->mmap_table_);
 
 
     struct hash_iterator it;
@@ -750,7 +750,7 @@ void process_vm_cleanup(struct thread *t) {
 
     spt_destroy(t);
     pagedir_destroy(t->pagedir);
-    mmap_table_destroy(&t->mmap_table);
+    mmap_table_destroy(&t->mmap_table_);
 
 
 }

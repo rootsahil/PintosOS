@@ -19,16 +19,7 @@ static void page_fault (struct intr_frame *);
 
 typedef void (*page_load_func)(struct spte *entry, void *frame);
 
-//This is a lookup table for the different types of pages that we can have
-static page_load_func page_load_handlers[] = {
-        [PAGE_FILE] = page_load_file,
-        [PAGE_SWAP] = page_load_swap,
-        [PAGE_ZERO] = page_load_zero,
-};
-
 #define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
-
-page_load_func page_load_handlers[3];
 
 page_load_func page_load_file(struct spte *entry, void *frame) {
  
@@ -94,6 +85,8 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
 page_load_func page_load_zero(struct spte *entry, void *frame) {
     memset(frame, 0, PGSIZE);
 }
+
+page_load_func page_load_handlers[3];
 
 void initialize_page_load_handlers() {
     page_load_handlers[PAGE_FILE] = page_load_file;

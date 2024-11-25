@@ -68,6 +68,10 @@ userprog_SRC += userprog/fd_table.c
 # Virtual memory code.
 vm_SRC += devices/swap.c		# Swap block manager.
 #vm_SRC = vm/file.c			# Some other file.
+vm_SRC += vm/memorymappedfiles.c
+vm_SRC += vm/frametable.c
+vm_SRC += vm/spt.c
+vm_SRC += vm/filemap.c
 
 # Filesystem code.
 filesys_SRC  = filesys/filesys.c	# Filesystem core.

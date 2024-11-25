@@ -66,7 +66,7 @@ syscall_handler (struct intr_frame *f UNUSED)
 
   //question: why didn't we consider the case for esp not being stored in esp because of the mode its in.
 
-  void *esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
+  esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
   thread_current()->saved_user_esp = esp;
   safe_access_page(esp, sizeof(void*));
 
@@ -424,7 +424,7 @@ mapid_t mmap(int fd, void *addr) {
     void *current_addr = addr;
     off_t offset = 0;
 
-    struct mmap_entry *entry = mmap_insert(&cur->mmap_table, cur->next_mapping_id, file, addr, f_length);
+    struct mmap_entry *entry = mmap_insert(&cur->mmap_table_, cur->next_mapping_id, file, addr, f_length);
     if (!entry) {
         file_close(file);
         return -1;
@@ -461,7 +461,7 @@ mapid_t mmap(int fd, void *addr) {
 void munmap(mapid_t mapping_id) {
 
     struct thread *cur = thread_current();
-    struct mmap_entry *entry = mmap_lookup(&cur->mmap_table, mapping_id);
+    struct mmap_entry *entry = mmap_lookup(&cur->mmap_table_, mapping_id);
 
     if (!entry) return;
 
@@ -498,7 +498,7 @@ void munmap(mapid_t mapping_id) {
         remaining_bytes -= PGSIZE;
     }
 
-    mmap_remove(&cur->mmap_table, mapping_id);
+    mmap_remove(&cur->mmap_table_, mapping_id);
 }
 
 

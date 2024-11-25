@@ -9,17 +9,17 @@
 #include "filesys/file.h"
 
 
-struct mmap_entry {
-    mapid_t mapping_id;     // Unique ID for this mapping.
-    struct file *file;      // File backing this mapping.
-    void *start_addr;       // Start of the mapped region in virtual memory.
-    size_t length;          // Length of the mapping in bytes.
+// struct mmap_entry {
+//     mapid_t mapping_id;     // Unique ID for this mapping.
+//     struct file *file;      // File backing this mapping.
+//     void *start_addr;       // Start of the mapped region in virtual memory.
+//     size_t length;          // Length of the mapping in bytes.
     
-    struct list_elem elem;  // TODO: figure out why i was using this? 
+//     struct list_elem elem;  // TODO: figure out why i was using this? 
 
 
-    struct hash_elem hash_elem; // Hash table element for mmap table.
-};
+//     struct hash_elem hash_elem; // Hash table element for mmap table.
+// };
 
 unsigned mmap_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
@@ -63,7 +63,7 @@ void mmap_remove_by_id(struct hash *mmap_table, mapid_t mapping_id) {
 struct mmap_entry *mmap_lookup(struct thread *t, mapid_t mapping_id) {
     struct mmap_entry temp;
     temp.mapping_id = mapping_id;
-    struct hash_elem *e = hash_find(&t->mmap_table, &temp.hash_elem);
+    struct hash_elem *e = hash_find(&t->mmap_table_, &temp.hash_elem);
     return e ? hash_entry(e, struct mmap_entry, hash_elem) : NULL;
 }
 
@@ -71,7 +71,7 @@ void mmap_remove(struct thread *t, mapid_t mapping_id) {
     struct mmap_entry temp;
     temp.mapping_id = mapping_id;
 
-    struct hash_elem *e = hash_delete(&t->mmap_table, &temp.hash_elem);
+    struct hash_elem *e = hash_delete(&t->mmap_table_, &temp.hash_elem);
     if (e != NULL) {
         struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
 
@@ -81,12 +81,12 @@ void mmap_remove(struct thread *t, mapid_t mapping_id) {
     }
 }
 
-void mmap_table_destroy(struct thread *t) {
-    hash_destroy(&t->mmap_table, mmap_entry_destroy_func);
-}
-
 void mmap_entry_destroy_func(struct hash_elem *e, void *aux UNUSED) {
     struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
     file_close(entry->file);
     free(entry);
+}
+
+void mmap_table_destroy(struct thread *t) {
+    hash_destroy(&t->mmap_table_, mmap_entry_destroy_func);
 }

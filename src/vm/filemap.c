@@ -1,4 +1,4 @@
-#include "vm/fm_table.h"
+#include "vm/frametable.h"
 #include <hash.h>
 #include <debug.h>
 #include <string.h>
