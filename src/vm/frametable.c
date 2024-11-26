@@ -11,11 +11,9 @@ static struct list recency_list;  // List of frame entries ordered by recency
 static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 
-static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
-static void *frame_evict(void);
-static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
-static struct frame_entry *select_victim_frame(void);
-static struct frame_entry *frame_lookup(void *frame_addr);
+// static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
+// static void *frame_evict(void);
+// static struct frame_entry *select_victim_frame(void);
 
 static 
 unsigned frame_hash_func(const struct hash_elem *e, void *aux UNUSED) {
@@ -82,8 +80,7 @@ void frame_table_destructor(struct hash_elem *e, void *aux UNUSED) {
     palloc_free_page(fte->frame_addr);
     free(fte);
 }
-
-static 
+ 
 struct frame_entry *frame_lookup(void *frame_addr) {
     lock_acquire(&frame_table_lock);
     struct frame_entry tmp;
@@ -97,8 +94,7 @@ struct frame_entry *frame_lookup(void *frame_addr) {
     lock_release(&frame_table_lock);
     return res;
 }
-
-static 
+ 
 struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) {
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     if (fte == NULL) {

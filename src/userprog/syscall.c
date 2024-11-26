@@ -9,32 +9,6 @@
 #define FIRST_FD 2
 #define INITIAL_FD_SIZE 2
 static struct lock file_lock;
-static void syscall_handler (struct intr_frame *);
-static void sys_halt(void);
-
-static void sys_exit(int status);
-
-static pid_t sys_exec(const char *cmd_line);
-
-static int sys_wait(pid_t pid);
-
-static bool sys_create(const char *file_name, unsigned initial_size);
-
-static bool sys_remove(const char *file_name);
-
-static int sys_open(const char *file);
-
-static int sys_filesize(int fd);
-
-static int sys_read(int fd, void *buffer, unsigned size);
-
-static int sys_write(int fd, const void *buffer, unsigned size);
-
-static void sys_seek(int fd, unsigned position);
-
-static unsigned sys_tell(int fd);
-
-static void sys_close(int fd);
 
 // Initializes the system call handler.
 void
@@ -404,8 +378,54 @@ safe_access_string(char *pointer){
   }
 }
 
+void munmap(mapid_t mapping_id) {
 
-mapid_t mmap(int fd, void *addr) {
+    struct thread *cur = thread_current();
+    struct mmap_entry *entry = mmap_lookup(&cur->mmap_table_, mapping_id);
+
+    if (!entry) return;
+
+    void *current_addr = entry->start_addr;
+    size_t remaining_bytes = entry->length;
+
+    // we loop through all the pages that mke this memory mapped region
+    while (remaining_bytes > 0) {
+        struct spte *spte = spt_lookup(cur, current_addr);
+        if (!spte) {
+            current_addr += PGSIZE;
+            remaining_bytes -= PGSIZE;
+            continue;
+        }
+
+        if (spte->is_in_memory) {
+            struct frame_entry *frame = frame_lookup(spte->upage);
+            if (!frame) {
+                PANIC("Page is in memory but frame not found during munmap.");
+            }
+
+            // we check for a dirty write - if theres a dirty write then we write back to the file
+            if (pagedir_is_dirty(cur->pagedir, spte->upage)) {
+                file_write_at(spte->file, frame->frame_addr, spte->read_bytes, spte->offset);
+            }
+
+            frame_free(frame->frame_addr);
+            hash_delete(&frame_table, &frame->hash_elem);
+            free(frame);
+        }
+
+        spt_delete(cur, current_addr);
+        current_addr += PGSIZE;
+        remaining_bytes -= PGSIZE;
+    }
+
+    mmap_remove(&cur->mmap_table_, mapping_id);
+}
+
+
+mapid_t mmap(int fd, void *addr) { 
+  //TODO: repeated definition in user/syscall.c
+  // sahil to identify when each function is used an change the name 
+  
     struct thread *cur = thread_current();
 
     // Validate input
@@ -458,48 +478,6 @@ mapid_t mmap(int fd, void *addr) {
     return cur->next_mapping_id++;
 }
 
-void munmap(mapid_t mapping_id) {
-
-    struct thread *cur = thread_current();
-    struct mmap_entry *entry = mmap_lookup(&cur->mmap_table_, mapping_id);
-
-    if (!entry) return;
-
-    void *current_addr = entry->start_addr;
-    size_t remaining_bytes = entry->length;
-
-    // we loop through all the pages that mke this memory mapped region
-    while (remaining_bytes > 0) {
-        struct spte *spte = spt_lookup(cur, current_addr);
-        if (!spte) {
-            current_addr += PGSIZE;
-            remaining_bytes -= PGSIZE;
-            continue;
-        }
-
-        if (spte->is_in_memory) {
-            struct frame_entry *frame = frame_lookup(spte->upage);
-            if (!frame) {
-                PANIC("Page is in memory but frame not found during munmap.");
-            }
-
-            // we check for a dirty write - if theres a dirty write then we write back to the file
-            if (pagedir_is_dirty(cur->pagedir, spte->upage)) {
-                file_write_at(spte->file, frame->frame_addr, spte->read_bytes, spte->offset);
-            }
-
-            frame_free(frame->frame_addr);
-            hash_delete(&frame_table, &frame->hash_elem);
-            free(frame);
-        }
-
-        spt_delete(cur, current_addr);
-        current_addr += PGSIZE;
-        remaining_bytes -= PGSIZE;
-    }
-
-    mmap_remove(&cur->mmap_table_, mapping_id);
-}
 
 
 

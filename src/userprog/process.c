@@ -259,7 +259,7 @@ process_exit (void)
 
 
   //question: is this called in the correct place?
-  process_vm_leanup(cur);
+  process_vm_cleanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -738,7 +738,8 @@ void process_vm_cleanup(struct thread *t) {
             hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
             free(frame);
         } else if (entry->type == PAGE_SWAP) {
-            swap_free(entry->swap_slot); //TODO: undestand differences between swap free and swap drop
+            // swap_free(entry->swap_slot); 
+            //TODO: undestand differences between swap free and swap drop and implement swap_free
             swap_drop(entry->swap_slot);
         }
 

@@ -21,7 +21,8 @@ typedef int tid_t;
 #include "userprog/process.h"
 #include "userprog/child_parent_map.h"
 #endif
-//#include "vm/memorymappedfiles.h"
+#include "vm/memorymappedfiles.h"
+#include "userprog/syscall.h"
 struct mmap_table;
 
 /* Maps tid to thread */

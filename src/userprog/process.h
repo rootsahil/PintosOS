@@ -21,6 +21,7 @@
 #include "threads/vaddr.h"
 #include "userprog/child_parent_map.h"
 #include "userprog/fd_table.h"
+#include "userprog/syscall.h"
 
 
 tid_t process_execute (const char *file_name);
