@@ -172,6 +172,8 @@ start_process (void *file_name_)
 
   /* push fake return address*/
   push_zeros(&esp, sizeof(void*));
+
+  hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
 
@@ -259,7 +261,7 @@ process_exit (void)
 
 
   //question: is this called in the correct place?
-  process_vm_cleanup(cur);
+  // process_vm_cleanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -487,7 +489,6 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
 /* load() helpers. */
 
-static bool install_page (void *upage, void *kpage, bool writable);
 
 /* Checks whether PHDR describes a valid, loadable segment in
    FILE and returns true if so, false otherwise. */
@@ -549,42 +550,8 @@ validate_segment (const struct Elf32_Phdr *phdr, struct file *file)
    Return true if successful, false if a memory allocation error
    or disk read error occurs.
 
-   REMOVED CODE FROM LOAD_SEGMENT:
+
 */
-
-//      struct thread *t = thread_current ();
-//      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
-//
-//      if (kpage == NULL){
-//
-//        /* Get a new page of memory. */
-//        kpage = palloc_get_page (PAL_USER);
-//        if (kpage == NULL){
-//          return false;
-//        }
-//
-//        /* Add the page to the process's address space. */
-//        if (!install_page (upage, kpage, writable))
-//        {
-//            frame_free(kpage);
-//          return false;
-//        }
-//
-//      } else {
-//
-//        /* Check if writable flag for the page should be updated */
-//        if(writable && !pagedir_is_writable(t->pagedir, upage)){
-//          pagedir_set_writable(t->pagedir, upage, writable);
-//        }
-//
-//      }
-//
-//      /* Load data into the page. */
-//      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
-//        return false;
-//      }
-//      memset (kpage + page_read_bytes, 0, page_zero_bytes);
-
 
 static bool
 load_segment (struct file *file, off_t ofs, uint8_t *upage,
@@ -594,34 +561,47 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
   ASSERT (pg_ofs (upage) == 0);
   ASSERT (ofs % PGSIZE == 0);
 
-  file_seek (file, ofs);
-  while (read_bytes > 0 || zero_bytes > 0) 
-    {
-      /* Calculate how to fill this page.
-         We will read PAGE_READ_BYTES bytes from FILE
-         and zero the final PAGE_ZERO_BYTES bytes. */
-      size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
-      size_t page_zero_bytes = PGSIZE - page_read_bytes;
-
-      struct spte *spte = malloc(sizeof(struct spte));
-
-      if (!spte) {
-          return false;
-      }
-
-      if (!spt_insert(thread_current(), upage, PAGE_FILE, writable, file, 
-                      ofs, read_bytes < PGSIZE ? read_bytes : PGSIZE , page_zero_bytes, 0)) {
-          free(spte);
-          return false;
-      }
-
-      /* Advance. */
-      read_bytes -= page_read_bytes;
-      zero_bytes -= page_zero_bytes;
-      upage += PGSIZE;
-    }
+  spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, zero_bytes, 0);
   return true;
 }
+
+// SAHILS CODE
+// static bool
+// load_segment (struct file *file, off_t ofs, uint8_t *upage,
+//               uint32_t read_bytes, uint32_t zero_bytes, bool writable) 
+// {
+//   ASSERT ((read_bytes + zero_bytes) % PGSIZE == 0);
+//   ASSERT (pg_ofs (upage) == 0);
+//   ASSERT (ofs % PGSIZE == 0);
+
+//   file_seek (file, ofs);
+//   while (read_bytes > 0 || zero_bytes > 0) 
+//     {
+//       /* Calculate how to fill this page.
+//          We will read PAGE_READ_BYTES bytes from FILE
+//          and zero the final PAGE_ZERO_BYTES bytes. */
+//       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
+//       size_t page_zero_bytes = PGSIZE - page_read_bytes;
+
+//       struct spte *spte = malloc(sizeof(struct spte));
+
+//       if (!spte) {
+//           return false;
+//       }
+
+//       if (!spt_insert(thread_current(), upage, PAGE_FILE, writable, file, 
+//                       ofs, read_bytes < PGSIZE ? read_bytes : PGSIZE , page_zero_bytes, 0)) {
+//           free(spte);
+//           return false;
+//       }
+
+//       /* Advance. */
+//       read_bytes -= page_read_bytes;
+//       zero_bytes -= page_zero_bytes;
+//       upage += PGSIZE;
+//     }
+//   return true;
+// }
 
 /* Create a minimal stack by mapping a zeroed page at the top of
    user virtual memory. */
@@ -651,25 +631,7 @@ setup_stack (void **esp)
   return true;
 }
 
-/* Adds a mapping from user virtual address UPAGE to kernel
-   virtual address KPAGE to the page table.
-   If WRITABLE is true, the user process may modify the page;
-   otherwise, it is read-only.
-   UPAGE must not already be mapped.
-   KPAGE should probably be a page obtained from the user pool
-   with palloc_get_page().
-   Returns true on success, false if UPAGE is already mapped or
-   if memory allocation fails. */
-static bool
-install_page (void *upage, void *kpage, bool writable)
-{
-  struct thread *t = thread_current ();
 
-  /* Verify that there's not already a page at that virtual
-     address, then map our page there. */
-  return (pagedir_get_page (t->pagedir, upage) == NULL
-          && pagedir_set_page (t->pagedir, upage, kpage, writable));
-}
 
 static void push(void **esp, unsigned size, void *value){
   *esp -= size;
@@ -682,79 +644,64 @@ static void push_zeros(void **esp, unsigned size) {
   memset(*esp, 0, size);
 }
 
-//question: have i cleaned up all reasources properly?
-void process_vm_cleanup(struct thread *t) {
+// //question: have i cleaned up all reasources properly?
+// void process_vm_cleanup(struct thread *t) {
 
-    //question: because we assumed memory mapped region are all writeable, we dont have to consult filemap right???
-    struct hash_iterator mmap_it;
-    hash_first(&mmap_it, &t->mmap_table_);
-
-
-    while (hash_next(&mmap_it)) {
-        struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
-        munmap(entry->mapping_id);
-    }
-
-    mmap_table_destroy(&t->mmap_table_);
+//     //question: because we assumed memory mapped region are all writeable, we dont have to consult filemap right???
+//     struct hash_iterator mmap_it;
+//     hash_first(&mmap_it, &t->mmap_table_);
 
 
-    struct hash_iterator it;
-    hash_first(&it, &t->spt);
+//     while (hash_next(&mmap_it)) {
+//         struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
+//         sys_munmap(entry->mapping_id);
+//     }
 
-    while (hash_next(&it)) {
-
-        struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
-
-        if (entry->is_in_memory) {
-
-            struct frame_entry *frame = frame_lookup(entry->upage);
-
-            if (frame == NULL) {
-                PANIC("fram in memory but not found in frame table : ((((");
-            }
-
-            if (entry->type == PAGE_FILE && !entry->writable) {
-
-                struct fme *fme = fm_table_lookup(entry->file, entry->offset);
-
-                if (fme != NULL) {
-                    fm_table_decrement_ref(fme);
-
-                    if (fme->ref_count == 0) {
-                        fm_table_remove(entry->file, entry->offset);
-                        frame_free(frame->frame_addr);
-                    }
-
-                }
+//     mmap_table_destroy(&t->mmap_table_);
 
 
-            } else if (entry->type == PAGE_SWAP) {
-                swap_drop(entry->swap_slot);
-                frame_free(frame->frame_addr);
-            } else {
-                frame_free(frame->frame_addr);
-            }
+//     struct hash_iterator it;
+//     hash_first(&it, &t->spt);
 
-            hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
-            free(frame);
-        } else if (entry->type == PAGE_SWAP) {
-            // swap_free(entry->swap_slot); 
-            //TODO: undestand differences between swap free and swap drop and implement swap_free
-            swap_drop(entry->swap_slot);
-        }
+//     while (hash_next(&it)) {
+//         struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
+//         if (entry->is_in_memory) {
+//             struct frame_entry *frame = frame_lookup(entry->upage);
+//             if (frame == NULL) {
+//                 PANIC("fram in memory but not found in frame table : ((((");
+//             }
+//             if (entry->type == PAGE_FILE && !entry->writable) {
+//                 struct fme *fme = fm_table_lookup(entry->file, entry->offset);
+//                 if (fme != NULL) {
+//                     fm_table_decrement_ref(fme);
+//                     if (fme->ref_count == 0) {
+//                         fm_table_remove(entry->file, entry->offset);
+//                         frame_free(frame->frame_addr);
+//                     }
+//                 }
+//             } else if (entry->type == PAGE_SWAP) {
+//                 swap_drop(entry->swap_slot);
+//                 frame_free(frame->frame_addr);
+//             } else {
+//                 frame_free(frame->frame_addr);
+//             }
 
-        hash_delete(&t->spt, &entry->hash_elem);
-        free(entry);
+//             hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
+//             free(frame);
+//         } else if (entry->type == PAGE_SWAP) {
+//             // swap_free(entry->swap_slot); 
+//             //TODO: undestand differences between swap free and swap drop and implement swap_free
+//             swap_drop(entry->swap_slot);
+//         }
 
-    }
+//         hash_delete(&t->spt, &entry->hash_elem);
+//         free(entry);
 
-
-    spt_destroy(t);
-    pagedir_destroy(t->pagedir);
-    mmap_table_destroy(&t->mmap_table_);
-
-
-}
+//     }
+//     spt_destroy(t);
+//     pagedir_destroy(t->pagedir);
+//     mmap_table_destroy(&t->mmap_table_);
+// }
 
 struct file *process_get_file(int fd, struct thread *t) {
 

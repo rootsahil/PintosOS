@@ -66,7 +66,9 @@
         "malloc.h": "c",
         "filemap.h": "c",
         "exception.h": "c",
-        "memorymappedfiles.h": "c"
+        "memorymappedfiles.h": "c",
+        "condition_variable": "c",
+        "semaphore": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"

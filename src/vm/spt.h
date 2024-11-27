@@ -9,11 +9,12 @@
 #include "filesys/file.h"
 #include "threads/thread.h"
 #include "userprog/exception.h"
-
+#define PAGE_TYPES_SIZE 5
 enum page_type {
     PAGE_FILE,
     PAGE_SWAP,
     PAGE_ZERO,
+    PAGE_SEGMENT,
     PAGE_MEMORY
 };
 

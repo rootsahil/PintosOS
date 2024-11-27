@@ -17,36 +17,13 @@
 #include "vm/frametable.h"
 
 
-void syscall_init (void);
 void safe_access_string(char *pointer);
 void safe_access_page(void *pointer, unsigned size);
 
-static void syscall_handler (struct intr_frame *);
-
-static void sys_halt(void);
-
 void sys_exit(int status);
 
-static pid_t sys_exec(const char *cmd_line);
+void sys_munmap(mapid_t mapping_id);
 
-static int sys_wait(pid_t pid);
-
-static bool sys_create(const char *file_name, unsigned initial_size);
-
-static bool sys_remove(const char *file_name);
-
-static int sys_open(const char *file);
-
-static int sys_filesize(int fd);
-
-static int sys_read(int fd, void *buffer, unsigned size);
-
-static int sys_write(int fd, const void *buffer, unsigned size);
-
-static void sys_seek(int fd, unsigned position);
-
-static unsigned sys_tell(int fd);
-
-static void sys_close(int fd);
+mapid_t sys_mmap(int fd, void *addr);
 
 #endif /* userprog/syscall.h */

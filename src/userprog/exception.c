@@ -5,21 +5,25 @@
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 #include "userprog/child_parent_map.h"
-#include "lib/user/syscall.h"
 #include "vm/spt.h"
 #include "vm/frametable.h"
 #include "filesys/file.h"
 #include "vm/filemap.h"
+#include "userprog/syscall.h"
+#include "pagedir.h"
 
-/* Number of page faults processed. */
-static long long page_fault_cnt;
-
-static void kill (struct intr_frame *);
-static void page_fault (struct intr_frame *);
+#define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 
 typedef void (*page_load_func)(struct spte *entry, void *frame);
 
-#define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
+/* Number of page faults processed. */
+static int page_fault_cnt;
+
+static void kill (struct intr_frame *);
+static void page_fault (struct intr_frame *);
+static bool install_page (void *upage, void *kpage, bool writable);
+
+
 
 page_load_func page_load_file(struct spte *entry, void *frame) {
  
@@ -66,16 +70,9 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
         fm_table_insert(entry->file, entry->offset, entry->read_bytes, entry->zero_bytes, frame);
     }
 
-    //update page dir
-    if (!pagedir_set_page(thread_current()->pagedir, entry->upage, frame, entry->writable)) {
-        PANIC("we have failed to update the page directory, when mapping the already existing frame to our fault address in page_load_file() in exception.c");
-    }
-
     //update supplemental page table - should i update supp page tbale here since ill have to do it for if fme exists and fme doesnt eist
     entry->is_in_memory = true;
     entry->is_in_swap = false;
-
-
 }
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
@@ -86,13 +83,78 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
     memset(frame, 0, PGSIZE);
 }
 
-page_load_func page_load_handlers[3];
+/* Adds a mapping from user virtual address UPAGE to kernel
+   virtual address KPAGE to the page table.
+   If WRITABLE is true, the user process may modify the page;
+   otherwise, it is read-only.
+   UPAGE must not already be mapped.
+   KPAGE should probably be a page obtained from the user pool
+   with palloc_get_page().
+   Returns true on success, false if UPAGE is already mapped or
+   if memory allocation fails. */
+static bool
+install_page (void *upage, void *kpage, bool writable)
+{
+  struct thread *t = thread_current ();
 
-void initialize_page_load_handlers() {
-    page_load_handlers[PAGE_FILE] = page_load_file;
-    page_load_handlers[PAGE_SWAP] = page_load_swap;
-    page_load_handlers[PAGE_ZERO] = page_load_zero;
+  /* Verify that there's not already a page at that virtual
+     address, then map our page there. */
+  return (pagedir_get_page (t->pagedir, upage) == NULL
+          && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }
+
+page_load_func page_load_segment(struct spte *entry, void *frame) {
+    // Read bytes starting from offset OFS in the file
+  file_seek (entry->file, entry->offset);
+  while (entry->read_bytes > 0 || entry->zero_bytes > 0) 
+    {
+      /* Calculate how to fill this page.
+         We will read PAGE_READ_BYTES bytes from FILE
+         and zero the final PAGE_ZERO_BYTES bytes. */
+      size_t page_read_bytes = entry->read_bytes < PGSIZE ? entry->read_bytes : PGSIZE;
+      size_t page_zero_bytes = PGSIZE - page_read_bytes;
+      
+      /* Check if virtual page already allocated */
+      struct thread *t = thread_current ();
+      uint8_t *kpage = pagedir_get_page (t->pagedir, entry->upage);
+      
+      if (kpage == NULL){
+        
+        /* Get a new page of memory. */
+        kpage = palloc_get_page (PAL_USER);
+        if (kpage == NULL){
+          return false;
+        }
+        
+        /* Add the page to the process's address space. */
+        if (!install_page (entry->upage, kpage, entry->writable)) 
+        {
+          palloc_free_page (kpage);
+          return false; 
+        }     
+        
+      } else {
+        
+        /* Check if writable flag for the page should be updated */
+        if(entry->writable && !pagedir_is_writable(t->pagedir, entry->upage)){
+          pagedir_set_writable(t->pagedir, entry->upage, entry->writable); 
+        }
+      }
+
+      /* Load data into the page. */
+      if (file_read (entry->file, kpage, page_read_bytes) != (int) page_read_bytes){
+        return false; 
+      }
+      memset (kpage + page_read_bytes, 0, page_zero_bytes);
+
+      /* Advance. */
+      entry->read_bytes -= page_read_bytes;
+      entry->zero_bytes -= page_zero_bytes;
+      entry->upage += PGSIZE;
+    }
+}
+
+page_load_func page_load_handlers[PAGE_TYPES_SIZE];
 
 /* Registers handlers for interrupts that can be caused by user
    programs.
@@ -138,6 +200,12 @@ exception_init (void)
      We need to disable interrupts for page faults because the
      fault address is stored in CR2 and needs to be preserved. */
   intr_register_int (14, 0, INTR_OFF, page_fault, "#PF Page-Fault Exception");
+
+  // Initialize page load handlers
+  page_load_handlers[PAGE_FILE] = page_load_file;
+  page_load_handlers[PAGE_SWAP] = page_load_swap;
+  page_load_handlers[PAGE_ZERO] = page_load_zero;
+  page_load_handlers[PAGE_SEGMENT] = page_load_segment;
 }
 
 /* Prints exception statistics. */
@@ -176,7 +244,7 @@ kill (struct intr_frame *f)
       // printf ("%s: dying due to interrupt %#04x (%s).\n",
       //         thread_name (), f->vec_no, intr_name (f->vec_no));
       // intr_dump_frame (f);
-      exit(-1);
+      sys_exit(-1);
 
     case SEL_KCSEG:
       /* Kernel's code segment, which indicates a kernel bug.
@@ -234,20 +302,19 @@ page_fault (struct intr_frame *f)
   not_present = (f->error_code & PF_P) == 0;
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
-
+  
   struct thread *cur = thread_current();
   void *esp = user ? f->esp : cur->saved_user_esp; 
-
+  void *fault_page = pg_round_down(fault_addr);
   //(f->error_code & PF_W && !spte->writable)
 
   //checking if the fault is valid
-  if (!not_present || !is_user_vaddr(fault_addr)) {
+  if (!not_present || !is_user_vaddr(fault_page)) {
       printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name);
       thread_exit();
   }
-
-
-  struct spte *spte = spt_lookup(cur, fault_addr);
+  // Locate page that faulted in SPT.
+  struct spte *spte = spt_lookup(cur, fault_page);
 
   //checking if it's a stack growth case
   if (spte == NULL && fault_addr >= esp - 32 && fault_addr < PHYS_BASE) {
@@ -265,8 +332,6 @@ page_fault (struct intr_frame *f)
           thread_exit();
       }
 
-      
-
       if (!spt_insert(cur, upage, PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
           free(spte);
           printf("%s: Failed to insert stack page into SPT.\n", cur->name);
@@ -274,13 +339,13 @@ page_fault (struct intr_frame *f)
       }
     }
   
-
+    
   if (!spte || (f->error_code & PF_W && !spte->writable)) {
       printf("%s: Invalid memory access at %p\n", cur->name, fault_addr);
       thread_exit();
   }
 
-  void *frame = frame_allocate(fault_addr, cur); //TODO what
+  void *frame = frame_allocate(fault_page, cur); 
 
   if (!frame) {
       printf("%s: Out of memory during page fault handling. We were trying to allocate a frame.\n", cur->name);

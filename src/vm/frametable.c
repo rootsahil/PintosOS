@@ -5,11 +5,17 @@
 #include "threads/synch.h"
 #include "spt.h"
 #include "vm/filemap.h"
+#include "devices/swap.h"
 
 static struct hash frame_table;
 static struct list recency_list;  // List of frame entries ordered by recency
 static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
+static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
+static void *frame_evict(void);
+struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
+static struct frame_entry *select_victim_frame(void);
+struct frame_entry *frame_lookup(void *frame_addr);
 
 // static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 // static void *frame_evict(void);
@@ -27,7 +33,7 @@ bool frame_less_func(const struct hash_elem *a, const struct hash_elem *b, void 
     return fte_a->frame_addr < fte_b->frame_addr;
 }
 
-void init_frame_table(void) {
+void frame_table_init(void) {
     list_init(&recency_list);
     hash_init(&frame_table, frame_hash_func, frame_less_func, NULL);
     lock_init(&frame_table_lock);
@@ -59,8 +65,8 @@ void *frame_allocate(void *page, struct thread *owner) {
 
 // Free the frame and remove the entry from the frame table
 void frame_free(void *frame) {
-    lock_acquire(&frame_table_lock);
     struct frame_entry *fte = frame_lookup(frame);
+    lock_acquire(&frame_table_lock);
     if (fte != NULL) {
         hash_delete(&frame_table, &fte->hash_elem);
         palloc_free_page(fte->frame_addr);

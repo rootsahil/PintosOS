@@ -3,12 +3,27 @@
 #include "filesys/file.h"
 #include "vm/spt.h"
 #include "vm/memorymappedfiles.h"
+#include "vm/filemap.h"
 
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
 #define FIRST_FD 2
 #define INITIAL_FD_SIZE 2
 static struct lock file_lock;
+
+static void sys_halt(void);
+static pid_t sys_exec(const char *cmd_line);
+static int sys_wait(pid_t pid);
+static bool sys_create(const char *file_name, unsigned initial_size);
+static bool sys_remove(const char *file_name);
+static int sys_open(const char *file);
+static int sys_filesize(int fd);
+static int sys_read(int fd, void *buffer, unsigned size);
+static int sys_write(int fd, const void *buffer, unsigned size);
+static void sys_seek(int fd, unsigned position);
+static unsigned sys_tell(int fd);
+static void sys_close(int fd);
+static void syscall_handler (struct intr_frame *f);
 
 // Initializes the system call handler.
 void
@@ -20,6 +35,8 @@ syscall_init (void)
   child_parent_map_init();
   fd_table_init(cur);
   lock_init(&file_lock);
+  frame_table_init();
+  fm_table_init();
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 
@@ -33,11 +50,10 @@ static void get_arguments(struct intr_frame *f, void **args, int n) {
 
 
 static void
-syscall_handler (struct intr_frame *f UNUSED) 
+syscall_handler (struct intr_frame *f) 
 {
 
   void *esp;
-
   //question: why didn't we consider the case for esp not being stored in esp because of the mode its in.
 
   esp = (f->cs & 0x3) == 0x3 ? f->esp : thread_current() ->saved_user_esp;
@@ -378,7 +394,7 @@ safe_access_string(char *pointer){
   }
 }
 
-void munmap(mapid_t mapping_id) {
+void sys_munmap(mapid_t mapping_id) {
 
     struct thread *cur = thread_current();
     struct mmap_entry *entry = mmap_lookup(&cur->mmap_table_, mapping_id);
@@ -409,7 +425,7 @@ void munmap(mapid_t mapping_id) {
             }
 
             frame_free(frame->frame_addr);
-            hash_delete(&frame_table, &frame->hash_elem);
+            // hash_delete(&frame_table, &frame->hash_elem); dont call low level functions here: what is this for??
             free(frame);
         }
 
@@ -422,7 +438,7 @@ void munmap(mapid_t mapping_id) {
 }
 
 
-mapid_t mmap(int fd, void *addr) { 
+mapid_t sys_mmap(int fd, void *addr) { 
   //TODO: repeated definition in user/syscall.c
   // sahil to identify when each function is used an change the name 
   
@@ -457,7 +473,7 @@ mapid_t mmap(int fd, void *addr) {
 
         struct spte *spte = malloc(sizeof(struct spte));
         if (!spte) {
-            munmap(cur->next_mapping_id);
+            sys_munmap(cur->next_mapping_id);
             
         }
 
@@ -466,7 +482,7 @@ mapid_t mmap(int fd, void *addr) {
         if (!spt_insert(cur, current_addr, PAGE_FILE, true, file, 
                         offset, read_bytes, zero_bytes, 0)) {
             free(spte);
-            munmap(cur->next_mapping_id);
+            sys_munmap(cur->next_mapping_id);
             return -1;
         }
 
