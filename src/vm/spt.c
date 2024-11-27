@@ -11,13 +11,13 @@ static void spte_destroy(struct hash_elem *e, void *aux UNUSED);
 
 static unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);
-    return hash_bytes(&entry->page, sizeof(entry->upage));
+    return hash_bytes(&entry->page, sizeof(entry->page));
 }
 
 bool spte_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct spte *entry_a = hash_entry(a, struct spte, hash_elem);
     const struct spte *entry_b = hash_entry(b, struct spte, hash_elem);
-    return entry_a->upage < entry_b->upage;
+    return entry_a->page < entry_b->page;
 }
 
 void spt_init(struct thread *t) {

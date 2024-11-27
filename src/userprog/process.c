@@ -569,18 +569,32 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       size_t page_zero_bytes = PGSIZE - page_read_bytes;
-      
-      spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, page_read_bytes, page_zero_bytes);
-      printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
+      struct spt_entry *spte = spt_lookup(thread_current(), upage);
+      /*
+        Insert segmentpage: 804c000, thread: sc-boundary, offset: 12288, upage: 804c000
+        Insert segmentpage: 804b000, thread: sc-boundary, offset: 16384, upage: 804b000
+        Insert segmentpage: 804c000, thread: sc-boundary, offset: 16408, upage: 804c018
+        a segment page can have multiple users pages associated with it
+
+      */
+      if (spte) {
+        // If the page is already in the spt, we just load that segment? 
+        // Simple fix, its still not lazy loading. 
+        // Alternative: for each frame, we need a list of user pages 
+      }
+      else {
+        spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, page_read_bytes, page_zero_bytes);
+      }
+      // printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
 
       /* Advance. */
       read_bytes -= page_read_bytes;
       zero_bytes -= page_zero_bytes;
-      upage += PGSIZE;
+
       // The bytes read from the file may span over multiple pages.
       // We create an spt entry for each page that we will be spanning over.
+      upage += PGSIZE;
       ofs += page_read_bytes;
-      upage += page_read_bytes;
     }
 
   return true;

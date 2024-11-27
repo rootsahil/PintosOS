@@ -282,16 +282,14 @@ page_fault (struct intr_frame *f)
   //(f->error_code & PF_W && !spte->writable)
 
   //checking if the fault is valid
-  // TODO: check if present can fail sometimes, PLS FIX 
+  // TODO: The check for !not_present is failing
   if (!is_user_vaddr(fault_addr)) {
-      printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name);
-      thread_exit();
+    sys_exit(-1);
   }
   // Locate page that faulted in SPT.
-  printf("faultaddr: %x, thread: %s\n", pg_round_down(fault_addr), cur->name);
+  // printf("faultaddr: %x, thread: %s\n", pg_round_down(fault_addr), cur->name);
 
   struct spte *spte = spt_lookup(cur, fault_addr);
-//pintos --gdb --filesys-size=2 -p tests/userprog/read-boundary -a read-boundary -p ../../tests/userprog/sample.txt -a sample.txt --swap-size=8 
 
   if (spte){
     page_load_func loading_function = page_load_handlers[spte->type];
@@ -306,10 +304,12 @@ page_fault (struct intr_frame *f)
       /* Get a new page of memory. */
       kpage = frame_allocate (spte->upage, cur);
       if (kpage == NULL){
+        // fail
         return false;
       }
       
       /* Add the page to the process's address space. */
+      
       if (!install_page (spte->upage, kpage, spte->writable)) 
       {
         frame_free (kpage);
@@ -328,8 +328,8 @@ page_fault (struct intr_frame *f)
 
   } 
   else if (fault_addr < PHYS_BASE && fault_addr >= esp){
-    // stack growth
-
+    // TODO: no stack growth implemented yet
+    sys_exit(-1); 
   } else {
     sys_exit(-1);
   }
