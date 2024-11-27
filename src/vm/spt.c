@@ -7,9 +7,11 @@
 #include "threads/malloc.h"
 #include "userprog/exception.h"
 
-unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
+static void spte_destroy(struct hash_elem *e, void *aux UNUSED);
+
+static unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);
-    return hash_bytes(&entry->upage, sizeof(entry->upage));
+    return hash_bytes(&entry->page, sizeof(entry->upage));
 }
 
 bool spte_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
@@ -28,6 +30,7 @@ bool spt_insert(struct thread *t, void *upage, enum page_type type, bool writabl
 {
     struct spte *entry = malloc(sizeof(struct spte));
     ASSERT (entry != NULL);
+    entry->page = pg_round_down(upage);
     entry->upage = upage;
     entry->type = type;
     entry->writable = writable;
@@ -44,9 +47,8 @@ bool spt_insert(struct thread *t, void *upage, enum page_type type, bool writabl
 }
 
 struct spte *spt_lookup(struct thread *t, void *upage) {
-    upage = pg_round_down(upage);
     struct spte temp;
-    temp.upage = upage;
+    temp.page = pg_round_down(upage);
 
     struct hash_elem *e = hash_find(&t->spt, &temp.hash_elem);
     return e ? hash_entry(e, struct spte, hash_elem) : NULL;
@@ -54,7 +56,7 @@ struct spte *spt_lookup(struct thread *t, void *upage) {
 
 void spt_delete(struct thread *t, void *upage) {
     struct spte temp;
-    temp.upage = pg_round_down(upage);
+    temp.page = pg_round_down(upage);
 
     struct hash_elem *e = hash_delete(&t->spt, &temp.hash_elem);
     if (e) {
@@ -65,10 +67,10 @@ void spt_delete(struct thread *t, void *upage) {
 
 
 void spt_destroy(struct thread *t) {
-    hash_destroy(&t->spt, spt_destroy);
+    hash_destroy(&t->spt, spte_destroy);
 }
 
-void spte_destroy(struct hash_elem *e, void *aux UNUSED) {
+static void spte_destroy(struct hash_elem *e, void *aux UNUSED) {
     struct spte *entry = hash_entry(e, struct spte, hash_elem);
     free(entry);
 }

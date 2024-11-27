@@ -20,6 +20,7 @@ enum page_type {
 
 struct spte {
     void *upage;                     // User virtual address
+    void *page;                      // page-aligned address
     enum page_type type;             // Type of page
     bool writable;                   // Is the page writable?
     bool is_in_memory;               // TODO: Remember to set this to false when we evict a frame

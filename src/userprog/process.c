@@ -173,9 +173,8 @@ start_process (void *file_name_)
   /* push fake return address*/
   push_zeros(&esp, sizeof(void*));
 
-  hex_dump(esp, esp, PHYS_BASE - esp, true);
+  // hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
-
 
   /* Start the user process by simulating a return from an
      interrupt, implemented by intr_exit (in
@@ -561,47 +560,32 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
   ASSERT (pg_ofs (upage) == 0);
   ASSERT (ofs % PGSIZE == 0);
 
-  spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, zero_bytes, 0);
+  file_seek (file, ofs);
+  
+  while (read_bytes > 0 || zero_bytes > 0) 
+    {
+      /* Calculate how to fill this page.
+         We will read PAGE_READ_BYTES bytes from FILE
+         and zero the final PAGE_ZERO_BYTES bytes. */
+      size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
+      size_t page_zero_bytes = PGSIZE - page_read_bytes;
+      
+      spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, page_read_bytes, page_zero_bytes);
+      printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
+
+      /* Advance. */
+      read_bytes -= page_read_bytes;
+      zero_bytes -= page_zero_bytes;
+      upage += PGSIZE;
+      // The bytes read from the file may span over multiple pages.
+      // We create an spt entry for each page that we will be spanning over.
+      ofs += page_read_bytes;
+      upage += page_read_bytes;
+    }
+
   return true;
 }
 
-// SAHILS CODE
-// static bool
-// load_segment (struct file *file, off_t ofs, uint8_t *upage,
-//               uint32_t read_bytes, uint32_t zero_bytes, bool writable) 
-// {
-//   ASSERT ((read_bytes + zero_bytes) % PGSIZE == 0);
-//   ASSERT (pg_ofs (upage) == 0);
-//   ASSERT (ofs % PGSIZE == 0);
-
-//   file_seek (file, ofs);
-//   while (read_bytes > 0 || zero_bytes > 0) 
-//     {
-//       /* Calculate how to fill this page.
-//          We will read PAGE_READ_BYTES bytes from FILE
-//          and zero the final PAGE_ZERO_BYTES bytes. */
-//       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
-//       size_t page_zero_bytes = PGSIZE - page_read_bytes;
-
-//       struct spte *spte = malloc(sizeof(struct spte));
-
-//       if (!spte) {
-//           return false;
-//       }
-
-//       if (!spt_insert(thread_current(), upage, PAGE_FILE, writable, file, 
-//                       ofs, read_bytes < PGSIZE ? read_bytes : PGSIZE , page_zero_bytes, 0)) {
-//           free(spte);
-//           return false;
-//       }
-
-//       /* Advance. */
-//       read_bytes -= page_read_bytes;
-//       zero_bytes -= page_zero_bytes;
-//       upage += PGSIZE;
-//     }
-//   return true;
-// }
 
 /* Create a minimal stack by mapping a zeroed page at the top of
    user virtual memory. */

@@ -103,55 +103,29 @@ install_page (void *upage, void *kpage, bool writable)
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }
 
+/* 
+  We get a page fault for a page corresponding to some file segment. 
+  This is a single page fault.
+  We then load the part of the file segment into the page.
+*/
 page_load_func page_load_segment(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
   file_seek (entry->file, entry->offset);
-  while (entry->read_bytes > 0 || entry->zero_bytes > 0) 
-    {
-      /* Calculate how to fill this page.
-         We will read PAGE_READ_BYTES bytes from FILE
-         and zero the final PAGE_ZERO_BYTES bytes. */
-      size_t page_read_bytes = entry->read_bytes < PGSIZE ? entry->read_bytes : PGSIZE;
-      size_t page_zero_bytes = PGSIZE - page_read_bytes;
-      
-      /* Check if virtual page already allocated */
-      struct thread *t = thread_current ();
-      uint8_t *kpage = pagedir_get_page (t->pagedir, entry->upage);
-      
-      if (kpage == NULL){
-        
-        /* Get a new page of memory. */
-        kpage = palloc_get_page (PAL_USER);
-        if (kpage == NULL){
-          return false;
-        }
-        
-        /* Add the page to the process's address space. */
-        if (!install_page (entry->upage, kpage, entry->writable)) 
-        {
-          palloc_free_page (kpage);
-          return false; 
-        }     
-        
-      } else {
-        
-        /* Check if writable flag for the page should be updated */
-        if(entry->writable && !pagedir_is_writable(t->pagedir, entry->upage)){
-          pagedir_set_writable(t->pagedir, entry->upage, entry->writable); 
-        }
-      }
+ 
+    
+    /* Check if virtual page already allocated */
+    struct thread *t = thread_current ();
+    uint8_t *kpage = pagedir_get_page (t->pagedir, entry->upage);
 
-      /* Load data into the page. */
-      if (file_read (entry->file, kpage, page_read_bytes) != (int) page_read_bytes){
-        return false; 
-      }
-      memset (kpage + page_read_bytes, 0, page_zero_bytes);
+    /* Load data into the page. */
+    if (file_read (entry->file, kpage, entry->read_bytes) != (int) entry->read_bytes){
+      // Disk read error -> load error
 
-      /* Advance. */
-      entry->read_bytes -= page_read_bytes;
-      entry->zero_bytes -= page_zero_bytes;
-      entry->upage += PGSIZE;
+      return false; 
     }
+    memset (kpage + entry->read_bytes, 0, entry->zero_bytes);
+
+    
 }
 
 page_load_func page_load_handlers[PAGE_TYPES_SIZE];
@@ -305,68 +279,62 @@ page_fault (struct intr_frame *f)
   
   struct thread *cur = thread_current();
   void *esp = user ? f->esp : cur->saved_user_esp; 
-  void *fault_page = pg_round_down(fault_addr);
   //(f->error_code & PF_W && !spte->writable)
 
   //checking if the fault is valid
-  if (!not_present || !is_user_vaddr(fault_page)) {
+  // TODO: check if present can fail sometimes, PLS FIX 
+  if (!is_user_vaddr(fault_addr)) {
       printf("%s: Exit due to invalid memory access in exception c in the page fault.\n", cur->name);
       thread_exit();
   }
   // Locate page that faulted in SPT.
-  struct spte *spte = spt_lookup(cur, fault_page);
+  printf("faultaddr: %x, thread: %s\n", pg_round_down(fault_addr), cur->name);
 
-  //checking if it's a stack growth case
-  if (spte == NULL && fault_addr >= esp - 32 && fault_addr < PHYS_BASE) {
+  struct spte *spte = spt_lookup(cur, fault_addr);
+//pintos --gdb --filesys-size=2 -p tests/userprog/read-boundary -a read-boundary -p ../../tests/userprog/sample.txt -a sample.txt --swap-size=8 
 
-      if (PHYS_BASE - fault_addr > MAX_STACK_SIZE) {
-          printf("%s: Stack exceeded maximum size limit in page fault in exception c.\n", cur->name);
-          thread_exit();
+  if (spte){
+    page_load_func loading_function = page_load_handlers[spte->type];
+
+    //loading spte into memory and deleting its entry in the spt
+    ASSERT (loading_function != NULL);
+    void* frame = frame_allocate(fault_addr, cur);
+    
+    void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
+    if (kpage == NULL){
+      
+      /* Get a new page of memory. */
+      kpage = frame_allocate (spte->upage, cur);
+      if (kpage == NULL){
+        return false;
       }
-
-      void *upage = pg_round_down(fault_addr);
-
-      spte = malloc(sizeof (struct spte));
-      if (!spte) {
-          printf("%s: Out of memory while handling stack growth.\n", cur->name);
-          thread_exit();
-      }
-
-      if (!spt_insert(cur, upage, PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
-          free(spte);
-          printf("%s: Failed to insert stack page into SPT.\n", cur->name);
-          thread_exit();
+      
+      /* Add the page to the process's address space. */
+      if (!install_page (spte->upage, kpage, spte->writable)) 
+      {
+        frame_free (kpage);
+        return false; 
+      }     
+      
+    } else {
+      
+      /* Check if writable flag for the page should be updated */
+      if(spte->writable && !pagedir_is_writable(cur->pagedir, spte->upage)){
+        pagedir_set_writable(cur->pagedir, spte->upage, spte->writable); 
       }
     }
+    loading_function(spte, frame);
+    spte->is_in_memory = true;
+
+  } 
+  else if (fault_addr < PHYS_BASE && fault_addr >= esp){
+    // stack growth
+
+  } else {
+    sys_exit(-1);
+  }
+
   
-    
-  if (!spte || (f->error_code & PF_W && !spte->writable)) {
-      printf("%s: Invalid memory access at %p\n", cur->name, fault_addr);
-      thread_exit();
-  }
-
-  void *frame = frame_allocate(fault_page, cur); 
-
-  if (!frame) {
-      printf("%s: Out of memory during page fault handling. We were trying to allocate a frame.\n", cur->name);
-      thread_exit();
-  }
-
-  page_load_func loading_function = page_load_handlers[spte->type];
-
-  //loading spte into memory and deleting its entry in the spt
-  ASSERT (loading_function != NULL);
-
-  loading_function(spte, frame);
-  spte->is_in_memory = true;
-
-
-  //setting the page dir for current thread
-  if (!pagedir_set_page(cur->pagedir, spte->upage, frame, spte->writable)) {
-      frame_free(frame);
-      printf("%s: Threre was an error when we tried to set the page in pagedir (in exception.c).\n", cur->name);
-      thread_exit();
-  }
 }
 
 
