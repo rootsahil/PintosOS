@@ -11,6 +11,7 @@
 #include "vm/filemap.h"
 #include "userprog/syscall.h"
 #include "pagedir.h"
+#include "process.h"
 
 #define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 
@@ -21,7 +22,7 @@ static int page_fault_cnt;
 
 static void kill (struct intr_frame *);
 static void page_fault (struct intr_frame *);
-static bool install_page (void *upage, void *kpage, bool writable);
+
 
 
 
@@ -29,17 +30,17 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
  
     //writeable file logic
     if (entry->writable) {
-        file_seek(entry->file, entry->offset);
-        int bytes_read = file_read(entry->file, frame, entry->read_bytes);
+        file_seek(SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
+        int bytes_read = file_read(SPTE_FILE(entry,file), frame, SPTE_FILE(entry, read_bytes));
 
-        if (bytes_read != (int) entry->read_bytes) {
+        if (bytes_read != (int) SPTE_FILE(entry, read_bytes)) {
             frame_free(frame);
             printf("%s: There was an error when we tried to load in a file (check page fault in eception.c)\n",
                    thread_current()->name);
             thread_exit();
         }
 
-        memset(frame + entry->read_bytes, 0, entry->zero_bytes);
+        memset(frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
         frame_insert(frame, entry->upage, thread_current());
 
         return;
@@ -47,28 +48,28 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
 
     //read only file logic
 
-    struct fme *existing_fme = fm_table_lookup(entry->file, entry->offset);
+    // struct fme *existing_fme = fm_table_lookup(entry->mid);
 
-    if (existing_fme != NULL) {
-        frame_free(frame);
-        frame = existing_fme->frame_addr;
+    // if (existing_fme != NULL) {
+    //     frame_free(frame);
+    //     frame = existing_fme->frame_addr;
         
-        fm_table_increment_ref(existing_fme);
+    //     fm_table_increment_ref(existing_fme);
 
-    } else {
+    // } else {
 
-        file_seek(entry->file, entry->offset);
-        int bytes_read = file_read(entry->file, frame, entry->read_bytes);
+    //     file_seek(entry->file, entry->offset);
+    //     int bytes_read = file_read(entry->file, frame, entry->read_bytes);
 
-        if (bytes_read != (int) entry->read_bytes) {
-            frame_free(frame);
-            printf("%s: Error reading file in page_load_file (exception.c)\n", thread_current()->name);
-            thread_exit();
-        }
+    //     if (bytes_read != (int) entry->read_bytes) {
+    //         frame_free(frame);
+    //         printf("%s: Error reading file in page_load_file (exception.c)\n", thread_current()->name);
+    //         thread_exit();
+    //     }
 
-        memset(frame + entry->read_bytes, 0, entry->zero_bytes);
-        fm_table_insert(entry->file, entry->offset, entry->read_bytes, entry->zero_bytes, frame);
-    }
+    //     memset(frame + entry->read_bytes, 0, entry->zero_bytes);
+    //     fm_table_insert(entry->file, entry->offset, entry->read_bytes, entry->zero_bytes, frame);
+    // }
 
     //update supplemental page table - should i update supp page tbale here since ill have to do it for if fme exists and fme doesnt eist
     entry->is_in_memory = true;
@@ -76,31 +77,11 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
 }
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
-    swap_in(entry->swap_slot, frame);
+    swap_in(entry->data.swap.swap_slot, frame);
 }
 
 page_load_func page_load_zero(struct spte *entry, void *frame) {
     memset(frame, 0, PGSIZE);
-}
-
-/* Adds a mapping from user virtual address UPAGE to kernel
-   virtual address KPAGE to the page table.
-   If WRITABLE is true, the user process may modify the page;
-   otherwise, it is read-only.
-   UPAGE must not already be mapped.
-   KPAGE should probably be a page obtained from the user pool
-   with palloc_get_page().
-   Returns true on success, false if UPAGE is already mapped or
-   if memory allocation fails. */
-static bool
-install_page (void *upage, void *kpage, bool writable)
-{
-  struct thread *t = thread_current ();
-
-  /* Verify that there's not already a page at that virtual
-     address, then map our page there. */
-  return (pagedir_get_page (t->pagedir, upage) == NULL
-          && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }
 
 /* 
@@ -110,20 +91,21 @@ install_page (void *upage, void *kpage, bool writable)
 */
 page_load_func page_load_segment(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-  file_seek (entry->file, entry->offset);
+  file_seek (entry->data.file.file, entry->data.file.offset);
  
     
     /* Check if virtual page already allocated */
     struct thread *t = thread_current ();
     uint8_t *kpage = pagedir_get_page (t->pagedir, entry->upage);
-
+    size_t bytes_read = file_read (SPTE_FILE(entry, file), kpage, SPTE_FILE(entry, read_bytes));
     /* Load data into the page. */
-    if (file_read (entry->file, kpage, entry->read_bytes) != (int) entry->read_bytes){
+    if (bytes_read != (int) SPTE_FILE(entry, read_bytes)) {
       // Disk read error -> load error
 
       return false; 
     }
-    memset (kpage + entry->read_bytes, 0, entry->zero_bytes);
+    // printf("bytes read:%i\n", bytes_read);
+    memset (kpage + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
 
     
 }
@@ -145,6 +127,7 @@ page_load_func page_load_handlers[PAGE_TYPES_SIZE];
 
    Refer to [IA32-v3a] section 5.15 "Exception and Interrupt
    Reference" for a description of each of these exceptions. */
+   
 void
 exception_init (void) 
 {

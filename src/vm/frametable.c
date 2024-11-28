@@ -198,8 +198,8 @@ void *frame_evict(void) {
 
         if (spte->type == PAGE_FILE) {
             // Write back to the file system
-            file_seek(spte->file, spte->offset);
-            file_write(spte->file, victim->frame_addr, spte->read_bytes);
+            file_seek(spte->data.file.file, spte->data.file.offset);
+            file_write(spte->data.file.file, victim->frame_addr, spte->data.file.read_bytes);
             
         } else {
                 
@@ -212,7 +212,7 @@ void *frame_evict(void) {
                 PANIC("Swap is full, cannot evict frame.");
             }
             
-            spte->swap_slot = swap_slot;
+            spte->data.swap.swap_slot = swap_slot;
             spte->is_in_swap = true;
         }
         spte->is_in_memory = false;

@@ -578,12 +578,15 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 
       */
       if (spte) {
+        // TODO: 
         // If the page is already in the spt, we just load that segment? 
         // Simple fix, its still not lazy loading. 
         // Alternative: for each frame, we need a list of user pages 
       }
       else {
-        spt_insert(thread_current(), upage, PAGE_SEGMENT, writable, file, ofs, read_bytes, page_read_bytes, page_zero_bytes);
+        struct spte *spte = spt_create_file_entry(upage, file, ofs, page_read_bytes, page_zero_bytes, writable);
+        ASSERT (spte);
+        spt_insert(thread_current(), spte);
       }
       // printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
 
@@ -603,31 +606,47 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 
 /* Create a minimal stack by mapping a zeroed page at the top of
    user virtual memory. */
+
+// TODO: might need to use frame_allocate instead of palloc_get_page
 static bool
 setup_stack (void **esp) 
 {
   uint8_t *kpage;
   bool success = false;
 
-  //question: just to confirm, we have no way of accessing upage right?
-  //questoin: do we disable interrupts ? and is passing in the thread, instead of calling thread in frame allocate good design?
-  void *upage = (void *)((uint8_t *)PHYS_BASE - PGSIZE);
-
-  struct spte *spte = malloc(sizeof(struct spte));
-  if (!spte) {
-      return false;
-  }
-
-
-
-  if (!spt_insert(thread_current(), upage, PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
-      free(spte);
-      return false;
-  }
-
-  *esp = PHYS_BASE;
-  return true;
+  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+  if (kpage != NULL) 
+    {
+      success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
+      if (success){
+        *esp = PHYS_BASE;
+      }
+      else
+        palloc_free_page (kpage);
+    }
+  return success;
 }
+
+/* Adds a mapping from user virtual address UPAGE to kernel
+   virtual address KPAGE to the page table.
+   If WRITABLE is true, the user process may modify the page;
+   otherwise, it is read-only.
+   UPAGE must not already be mapped.
+   KPAGE should probably be a page obtained from the user pool
+   with palloc_get_page().
+   Returns true on success, false if UPAGE is already mapped or
+   if memory allocation fails. */
+bool
+install_page (void *upage, void *kpage, bool writable)
+{
+  struct thread *t = thread_current ();
+
+  /* Verify that there's not already a page at that virtual
+     address, then map our page there. */
+  return (pagedir_get_page (t->pagedir, upage) == NULL
+          && pagedir_set_page (t->pagedir, upage, kpage, writable));
+}
+
 
 
 
@@ -700,33 +719,3 @@ static void push_zeros(void **esp, unsigned size) {
 //     pagedir_destroy(t->pagedir);
 //     mmap_table_destroy(&t->mmap_table_);
 // }
-
-struct file *process_get_file(int fd, struct thread *t) {
-
-    return (fd < 2 || fd >= t->next_fd) ? NULL : fd_table_find(t, fd);
-
-}
-
-bool validate_mmap_input(int fd, void *addr) {
-
-    //check page allignmenet
-    if (addr == NULL  || pg_ofs(addr) != 0) {
-        return false;
-    }
-
-    struct thread *cur = thread_current();
-
-    if (addr >= PHYS_BASE || spt_lookup(cur, addr) != NULL) {
-        return false;
-    }
-
-    struct file *file = process_get_file(fd, thread_current()); //TODO idek if this is the right thread
-    if (file == NULL || file_length(file) == 0) {
-        return false;
-    }
-
-    return true;
-
-
-
-}

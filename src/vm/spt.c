@@ -11,53 +11,38 @@ static void spte_destroy(struct hash_elem *e, void *aux UNUSED);
 
 static unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);
-    return hash_bytes(&entry->page, sizeof(entry->page));
+    return hash_bytes(&entry->upage, sizeof(entry->upage));
 }
 
 bool spte_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct spte *entry_a = hash_entry(a, struct spte, hash_elem);
     const struct spte *entry_b = hash_entry(b, struct spte, hash_elem);
-    return entry_a->page < entry_b->page;
+    return entry_a->upage < entry_b->upage;
 }
 
 void spt_init(struct thread *t) {
     hash_init(&t->spt, spte_hash, spte_less, NULL);
 }
 
-bool spt_insert(struct thread *t, void *upage, enum page_type type, bool writable,
-                struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, 
-                size_t swap_slot) 
+void spt_insert(struct thread *t, struct spte *spte) 
 {
-    struct spte *entry = malloc(sizeof(struct spte));
-    ASSERT (entry != NULL);
-    entry->page = pg_round_down(upage);
-    entry->upage = upage;
-    entry->type = type;
-    entry->writable = writable;
-    entry->is_in_memory = false;
-    entry->is_in_swap = false;
-    entry->file = file;
-    entry->offset = offset;
-    entry->read_bytes = read_bytes;
-    entry->zero_bytes = zero_bytes;
-    entry->swap_slot = swap_slot;
-
-    struct hash_elem *result = hash_insert(&t->spt, &entry->hash_elem);
-    return result == NULL;
+    ASSERT(spte);
+    ASSERT(pg_ofs(spte->upage) == 0);
+    // Insert into hash table
+    struct hash_elem *result = hash_insert(&t->spt, &spte->hash_elem);
 }
 
-struct spte *spt_lookup(struct thread *t, void *upage) {
+struct spte *spt_lookup(struct thread *t, void *vaddr) {
     struct spte temp;
-    temp.page = pg_round_down(upage);
+    temp.upage = pg_round_down(vaddr);
 
     struct hash_elem *e = hash_find(&t->spt, &temp.hash_elem);
     return e ? hash_entry(e, struct spte, hash_elem) : NULL;
 }
 
-void spt_delete(struct thread *t, void *upage) {
+void spt_delete(struct thread *t, void *vaddr) {
     struct spte temp;
-    temp.page = pg_round_down(upage);
-
+    temp.upage = pg_round_down(vaddr);
     struct hash_elem *e = hash_delete(&t->spt, &temp.hash_elem);
     if (e) {
         struct spte *entry = hash_entry(e, struct spte, hash_elem);
@@ -74,5 +59,36 @@ static void spte_destroy(struct hash_elem *e, void *aux UNUSED) {
     struct spte *entry = hash_entry(e, struct spte, hash_elem);
     free(entry);
 }
+// Helper for creating new entries
+struct spte *
+spt_create_file_entry(void *vaddr, struct file *file, off_t ofs, 
+                      size_t read_bytes, size_t zero_bytes, bool writable) {
+    struct spte *spte = malloc(sizeof *spte);
+    if (spte == NULL) return NULL;
+    
+    spte->upage = pg_round_down(vaddr);
+    spte->vaddr = vaddr;
+    spte->type = PAGE_SEGMENT;
+    spte->writable = writable;
+    SPTE_FILE(spte, file)= file;
+    SPTE_FILE(spte, offset) = ofs;
+    SPTE_FILE(spte, read_bytes) = read_bytes;
+    SPTE_FILE(spte, zero_bytes) = zero_bytes;
+    return spte;
+}
+
+struct spte *
+spt_create_swap_entry(void *vaddr, size_t swap_slot) {
+    struct spte *spte = malloc(sizeof *spte);
+    if (spte == NULL) return NULL;
+    
+    spte->upage = pg_round_down(vaddr);
+    spte->vaddr = vaddr;
+    spte->type = PAGE_SWAP;
+    SPTE_SWAP(spte) = swap_slot;
+    return spte;
+}
+
+
 
 #include "spt.h"

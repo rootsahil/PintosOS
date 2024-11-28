@@ -34,7 +34,7 @@ bool mmap_less_func(const struct hash_elem *a, const struct hash_elem *b, void *
 
 struct mmap_entry *mmap_insert(struct hash *mmap_table, mapid_t mapping_id, struct file *file, void *addr, size_t length) {
     struct mmap_entry *entry = malloc(sizeof(struct mmap_entry));
-    if (!entry) return NULL;
+    ASSERT (entry);
 
     entry->mapping_id = mapping_id;
     entry->file = file;
