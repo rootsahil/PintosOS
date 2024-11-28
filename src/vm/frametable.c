@@ -6,6 +6,7 @@
 #include "spt.h"
 #include "vm/filemap.h"
 #include "devices/swap.h"
+#include "lib/kernel/bitmap.h"
 
 static struct hash frame_table;
 static struct list recency_list;  // List of frame entries ordered by recency
@@ -115,7 +116,7 @@ struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) 
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
     lock_release(&frame_table_lock);
 
-    if (result != NULL) {
+    if (result != NULL) { // when equal element exists in the table 
         free(fte);
         return NULL;
     }
@@ -167,33 +168,63 @@ void *frame_evict(void) {
     // or do we directly swap? 
     // we could potentially just directly swap the owner of the frame.
     // instead of freeing it and then swapping it
-    frame_free(victim->frame_addr);
 
     if (victim == NULL) {
         PANIC("no frame is available : (");
     }
 
+    
+
     struct thread *owner = victim->owner;
     struct spte *spte = spt_lookup(owner, victim->page);
 
     if (spte->type == PAGE_FILE && !spte->writable) {
+        // non-writable file-backed page 
         spte->is_in_memory = false;
     } 
 
-    // Write back to swap
-    else if (pagedir_is_dirty(victim->owner->pagedir, spte->upage)) {
-        spte->swap_slot = swap_out(victim->frame_addr);
-        spte->is_in_memory = false;
-        spte->is_in_swap = true;
-    } 
+    else if (spte->is_in_swap) {
+        // page already in swap 
+        spte->is_in_memory = false; 
+    }
 
-    else {
+    // clean page 
+    else if (!pagedir_is_dirty(owner->pagedir, spte->upage)) { // clean page 
         spte->is_in_memory = false;
     }
+
+    // Write back to swap if page is dirty 
+    else {
+
+        if (spte->type == PAGE_FILE) {
+            // Write back to the file system
+            file_seek(spte->file, spte->offset);
+            file_write(spte->file, victim->frame_addr, spte->read_bytes);
+            
+        } else {
+                
+            size_t swap_slot = swap_out(victim->frame_addr);
+
+            // If no frame can be evicted without allocating a swap slot, 
+            // but swap is full, panic the kernel.
+            if (swap_slot == BITMAP_ERROR)
+            {
+                PANIC("Swap is full, cannot evict frame.");
+            }
+            
+            spte->swap_slot = swap_slot;
+            spte->is_in_swap = true;
+        }
+        spte->is_in_memory = false;
+    } 
+
+
+    frame_free(victim->frame_addr);
 
     hash_delete(&frame_table, &victim->hash_elem);
     fm_table_decrement_ref(victim->frame_addr);
 
-    pagedir_clear_page(victim->owner->pagedir, spte->upage);
+    pagedir_clear_page(owner->pagedir, spte->upage);
+    // TODO: remove references to frame from any page table which refers to it 
     lock_release(&frame_table_lock);
 }
