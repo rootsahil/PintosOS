@@ -14,6 +14,7 @@ static thread_func start_process NO_RETURN;
 static bool load (const char *cmdline, void (**eip) (void), void **esp);
 static void push (void **esp, unsigned size, void *value);
 static void push_zeros(void **esp, unsigned size);
+static void vm_cleanup(struct thread *t);
 
 /* Starts a new thread running a user program loaded from
    FILENAME.  The new thread may be scheduled (and may even exit)
@@ -259,8 +260,7 @@ process_exit (void)
   fd_table_destroy(cur);
 
 
-  //question: is this called in the correct place?
-  // process_vm_cleanup(cur);
+  // vm_cleanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -661,61 +661,58 @@ static void push_zeros(void **esp, unsigned size) {
   memset(*esp, 0, size);
 }
 
-// //question: have i cleaned up all reasources properly?
-// void process_vm_cleanup(struct thread *t) {
+void vm_cleanup(struct thread *t) {
 
-//     //question: because we assumed memory mapped region are all writeable, we dont have to consult filemap right???
-//     struct hash_iterator mmap_it;
-//     hash_first(&mmap_it, &t->mmap_table_);
-
-
-//     while (hash_next(&mmap_it)) {
-//         struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
-//         sys_munmap(entry->mapping_id);
-//     }
-
-//     mmap_table_destroy(&t->mmap_table_);
+   /* unmap all memory mapped files and write back to file. */
+    struct hash_iterator mmap_it;
+    hash_first(&mmap_it, &t->mmap_table);
 
 
-//     struct hash_iterator it;
-//     hash_first(&it, &t->spt);
+    while (hash_next(&mmap_it)) {
+        struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
+        sys_munmap(entry->mapping_id);
+    }
 
-//     while (hash_next(&it)) {
-//         struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
-//         if (entry->is_in_memory) {
-//             struct frame_entry *frame = frame_lookup(entry->upage);
-//             if (frame == NULL) {
-//                 PANIC("fram in memory but not found in frame table : ((((");
-//             }
-//             if (entry->type == PAGE_FILE && !entry->writable) {
-//                 struct fme *fme = fm_table_lookup(entry->file, entry->offset);
-//                 if (fme != NULL) {
-//                     fm_table_decrement_ref(fme);
-//                     if (fme->ref_count == 0) {
-//                         fm_table_remove(entry->file, entry->offset);
-//                         frame_free(frame->frame_addr);
-//                     }
-//                 }
-//             } else if (entry->type == PAGE_SWAP) {
-//                 swap_drop(entry->swap_slot);
-//                 frame_free(frame->frame_addr);
-//             } else {
-//                 frame_free(frame->frame_addr);
-//             }
+    mmap_table_destroy(&t->mmap_table);
 
-//             hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
-//             free(frame);
-//         } else if (entry->type == PAGE_SWAP) {
-//             // swap_free(entry->swap_slot); 
-//             //TODO: undestand differences between swap free and swap drop and implement swap_free
-//             swap_drop(entry->swap_slot);
-//         }
 
-//         hash_delete(&t->spt, &entry->hash_elem);
-//         free(entry);
+    // struct hash_iterator it;
+    // hash_first(&it, &t->spt);
 
-//     }
-//     spt_destroy(t);
-//     pagedir_destroy(t->pagedir);
-//     mmap_table_destroy(&t->mmap_table_);
-// }
+    // while (hash_next(&it)) {
+    //     struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
+    //     if (entry->is_in_memory) {
+    //         struct frame_entry *frame = frame_lookup(entry->upage);
+    //         if (frame == NULL) {
+    //             PANIC("fram in memory but not found in frame table : ((((");
+    //         }
+    //         if (entry->type == PAGE_FILE && !entry->writable) {
+    //             struct fme *fme = fm_table_lookup(entry->file, entry->offset);
+    //             if (fme != NULL) {
+    //                 fm_table_decrement_ref(fme);
+    //                 if (fme->ref_count == 0) {
+    //                     fm_table_remove(entry->file, entry->offset);
+    //                     frame_free(frame->frame_addr);
+    //                 }
+    //             }
+    //         } else if (entry->type == PAGE_SWAP) {
+    //             swap_drop(entry->swap_slot);
+    //             frame_free(frame->frame_addr);
+    //         } else {
+    //             frame_free(frame->frame_addr);
+    //         }
+
+    //         hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
+    //         free(frame);
+    //     } else if (entry->type == PAGE_SWAP) {
+    //         // swap_free(entry->swap_slot); 
+    //         //TODO: undestand differences between swap free and swap drop and implement swap_free
+    //         swap_drop(entry->swap_slot);
+    //     }
+
+    //     hash_delete(&t->spt, &entry->hash_elem);
+    //     free(entry);
+
+    // }
+    spt_destroy(t);
+}

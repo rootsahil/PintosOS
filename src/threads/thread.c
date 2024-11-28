@@ -205,14 +205,15 @@ thread_create (const char *name, int priority,
   if (t != initial_thread){
     fd_table_init(t);
     child_parent_map_insert(tid, parent->tid);
+
   }
   #endif
 
   #ifdef  VM
-  spt_init(t); 
+  spt_init(t);
+  mmap_table_init(t);
+
   #endif
-  // TODO: implement mmap_table_init
-  // mmap_table_init(&t->mmap_table_);
   t->next_mapping_id = 1;
 
 
@@ -235,9 +236,6 @@ thread_create (const char *name, int priority,
   sf = alloc_frame (t, sizeof *sf);
   sf->eip = switch_entry;
   sf->ebp = 0;
-
-  /* Initiliasing fd table */
-  // TOOD
 
   intr_set_level (old_level);
 
@@ -325,11 +323,12 @@ thread_exit (void)
 {
   ASSERT (!intr_context ());
   // printf("%s: exit(%d)\n", thread_current()->name);
-  intr_disable ();
+
 
 #ifdef USERPROG
   process_exit ();
 #endif
+  intr_disable ();
 
   /* Remove thread from all threads list, set our status to dying,
      and schedule another process.  That process will destroy us

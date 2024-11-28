@@ -41,7 +41,7 @@ void frame_table_init(void) {
     clock_hand = NULL;
 }
 
-void *frame_allocate(void *page, struct thread *owner) {
+void *frame_allocate(void *upage, struct thread *owner) {
     lock_acquire(&frame_table_lock);
 
     // Obtain frame from user pool
@@ -57,7 +57,7 @@ void *frame_allocate(void *page, struct thread *owner) {
 
     fte->frame_addr = frame;
     fte->owner = owner;
-    fte->page = page;
+    fte->upage = upage;
     hash_insert(&frame_table, &fte->hash_elem);
     lock_release(&frame_table_lock);
 
@@ -109,7 +109,7 @@ struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) 
     }
 
     fte->frame_addr = frame;
-    fte->page = page;
+    fte->upage = page;
     fte->owner = owner;
 
     lock_acquire(&frame_table_lock);
@@ -141,8 +141,8 @@ struct frame_entry *select_victim_frame(void) {
     while (true) {
         struct frame_entry *fte = list_entry(clock_hand, struct frame_entry, list_elem);
 
-        if (pagedir_is_accessed(fte->owner->pagedir, fte->page)) {
-            pagedir_set_accessed(fte->owner->pagedir, fte->page, false);
+        if (pagedir_is_accessed(fte->owner->pagedir, fte->upage)) {
+            pagedir_set_accessed(fte->owner->pagedir, fte->upage, false);
             clock_hand = list_next(clock_hand);
             if (clock_hand == list_end(&recency_list)) {
                 clock_hand = list_begin(&recency_list);
@@ -176,7 +176,7 @@ void *frame_evict(void) {
     
 
     struct thread *owner = victim->owner;
-    struct spte *spte = spt_lookup(owner, victim->page);
+    struct spte *spte = spt_lookup(owner, victim->upage);
 
     if (spte->type == PAGE_FILE && !spte->writable) {
         // non-writable file-backed page 

@@ -6,7 +6,8 @@
                 "${workspaceFolder}/src/**"
             ],
             "defines": [
-                "USERPROG"
+                "USERPROG",
+                "VM"
             ],
             "compilerPath": "/usr/bin/clang",
             "cStandard": "c17",

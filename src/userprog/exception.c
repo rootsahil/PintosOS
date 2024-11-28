@@ -198,9 +198,9 @@ kill (struct intr_frame *f)
          expected.  Kill the user process. 
          Exits the process with -1 
       */
-      // printf ("%s: dying due to interrupt %#04x (%s).\n",
-      //         thread_name (), f->vec_no, intr_name (f->vec_no));
-      // intr_dump_frame (f);
+      printf ("%s: dying due to interrupt %#04x (%s).\n",
+              thread_name (), f->vec_no, intr_name (f->vec_no));
+      intr_dump_frame (f);
       sys_exit(-1);
 
     case SEL_KCSEG:
