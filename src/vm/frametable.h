@@ -19,6 +19,8 @@ void *frame_allocate(void *page, struct thread *owner);
 void destroy_frame_table(void);
 void frame_free(void *frame);
 
+void *frame_evict(void);
+
 
 
 #endif // PINTOS_21TASK3_FRAMETABLE_H

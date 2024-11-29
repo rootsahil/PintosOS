@@ -13,7 +13,7 @@ static struct list recency_list;  // List of frame entries ordered by recency
 static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
-static void *frame_evict(void);
+//static void *frame_evict(void);
 struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
 static struct frame_entry *select_victim_frame(void);
 struct frame_entry *frame_lookup(void *frame_addr);
@@ -158,7 +158,7 @@ struct frame_entry *select_victim_frame(void) {
         }
     }
 }
-static 
+//static 
 void *frame_evict(void) {
     lock_acquire(&frame_table_lock);
 
