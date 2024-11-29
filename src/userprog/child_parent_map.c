@@ -127,6 +127,10 @@ void parent_tidy(tid_t parent_id){
     }
 }
 
+static void child_map_destructor(struct hash_elem *e, void *aux UNUSED){
+    struct child_parent_entry *entry = hash_entry(e, struct child_parent_entry, hash_elem);
+    free(entry);
+}
 // Destroys the whole map, and frees up all the entries
 void child_parent_map_destroy(void) {
     // It is used to traverse each element in hash table
