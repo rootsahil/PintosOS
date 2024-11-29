@@ -68,7 +68,7 @@ spt_create_file_entry(void *vaddr, struct file *file, off_t ofs,
     
     spte->upage = pg_round_down(vaddr);
     spte->vaddr = vaddr;
-    spte->type = PAGE_SEGMENT;
+    spte->type = PAGE_FILE;
     spte->writable = writable;
     SPTE_FILE(spte, file)= file;
     SPTE_FILE(spte, offset) = ofs;

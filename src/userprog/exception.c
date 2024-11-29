@@ -22,59 +22,8 @@ static void kill (struct intr_frame *);
 static void page_fault (struct intr_frame *);
 
 
-
-
-page_load_func page_load_file(struct spte *entry, void *frame) {
- 
-    //writeable file logic
-    if (entry->writable) {
-        file_seek(SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
-        int bytes_read = file_read(SPTE_FILE(entry,file), frame, SPTE_FILE(entry, read_bytes));
-
-        if (bytes_read != (int) SPTE_FILE(entry, read_bytes)) {
-            frame_free(frame);
-            printf("%s: There was an error when we tried to load in a file (check page fault in eception.c)\n",
-                   thread_current()->name);
-            thread_exit();
-        }
-
-        memset(frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
-        frame_insert(frame, entry->upage, thread_current());
-
-        return;
-    }
-
-    //read only file logic
-
-    // struct fme *existing_fme = fm_table_lookup(entry->mid);
-
-    // if (existing_fme != NULL) {
-    //     frame_free(frame);
-    //     frame = existing_fme->frame_addr;
-        
-    //     fm_table_increment_ref(existing_fme);
-
-    // } else {
-
-    //     file_seek(entry->file, entry->offset);
-    //     int bytes_read = file_read(entry->file, frame, entry->read_bytes);
-
-    //     if (bytes_read != (int) entry->read_bytes) {
-    //         frame_free(frame);
-    //         printf("%s: Error reading file in page_load_file (exception.c)\n", thread_current()->name);
-    //         thread_exit();
-    //     }
-
-    //     memset(frame + entry->read_bytes, 0, entry->zero_bytes);
-    //     fm_table_insert(entry->file, entry->offset, entry->read_bytes, entry->zero_bytes, frame);
-    // }
-
-    //update supplemental page table - should i update supp page tbale here since ill have to do it for if fme exists and fme doesnt eist
-    entry->is_in_memory = true;
-    entry->is_in_swap = false;
-}
-
 page_load_func page_load_swap(struct spte *entry, void *frame) {
+   /* I/O Operation */
     swap_in(entry->data.swap.swap_slot, frame);
 }
 
@@ -87,7 +36,7 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
   This is a single page fault.
   We then load the part of the file segment into the page.
 */
-page_load_func page_load_segment(struct spte *entry, void *frame) {
+page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
   file_seek (entry->data.file.file, entry->data.file.offset);
  
@@ -95,6 +44,8 @@ page_load_func page_load_segment(struct spte *entry, void *frame) {
     /* Check if virtual page already allocated */
     struct thread *t = thread_current ();
     uint8_t *kpage = pagedir_get_page (t->pagedir, entry->upage);
+
+    /* I/O Operation*/
     size_t bytes_read = file_read (SPTE_FILE(entry, file), kpage, SPTE_FILE(entry, read_bytes));
     /* Load data into the page. */
     if (bytes_read != (int) SPTE_FILE(entry, read_bytes)) {
@@ -159,8 +110,6 @@ exception_init (void)
   // Initialize page load handlers
   page_load_handlers[PAGE_FILE] = page_load_file;
   page_load_handlers[PAGE_SWAP] = page_load_swap;
-  page_load_handlers[PAGE_ZERO] = page_load_zero;
-  page_load_handlers[PAGE_SEGMENT] = page_load_segment;
 }
 
 /* Prints exception statistics. */
@@ -284,13 +233,9 @@ page_fault (struct intr_frame *f)
       
       /* Get a new page of memory. */
       kpage = frame_allocate (spte->upage, cur);
-      if (kpage == NULL){
-        // fail
-        return false;
-      }
-      
+      ASSERT(kpage);
+
       /* Add the page to the process's address space. */
-      
       if (!install_page (spte->upage, kpage, spte->writable)) 
       {
         frame_free (kpage);

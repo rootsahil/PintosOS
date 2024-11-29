@@ -9,16 +9,13 @@
 #include "filesys/file.h"
 #include "threads/thread.h"
 #include "userprog/exception.h"
-#define PAGE_TYPES_SIZE 5
+#define PAGE_TYPES_SIZE 2
 #define SPTE_FILE(spte, field) ((spte)->data.file.field)
 #define SPTE_SWAP(spte) ((spte)->data.swap.swap_slot)
 
 enum page_type {
     PAGE_FILE,
     PAGE_SWAP,
-    PAGE_ZERO,
-    PAGE_SEGMENT,
-    PAGE_MEMORY
 };
 
 // spt.h
