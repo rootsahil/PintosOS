@@ -260,7 +260,7 @@ process_exit (void)
   fd_table_destroy(cur);
 
 
-  // vm_cleanup(cur);
+  vm_cleanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -670,7 +670,22 @@ void vm_cleanup(struct thread *t) {
 
     while (hash_next(&mmap_it)) {
         struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
-        sys_munmap(entry->mapping_id);
+        // we loop through all the pages that mke this memory mapped region
+        for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
+            struct spte *spte = spt_lookup(t, current_addr);
+
+            if (spte->is_in_memory) {
+                
+                // we check for a dirty write - if theres a dirty write then we write back to the file
+                if (pagedir_is_dirty(t->pagedir, spte->upage)) {
+                    file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+                }
+
+            }
+
+            spt_delete(t, current_addr);
+        }
+
     }
 
     mmap_table_destroy(&t->mmap_table);
@@ -714,5 +729,5 @@ void vm_cleanup(struct thread *t) {
     //     free(entry);
 
     // }
-    spt_destroy(t);
+    // spt_destroy(t);
 }

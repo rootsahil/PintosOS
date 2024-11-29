@@ -63,7 +63,7 @@ static void spte_destroy(struct hash_elem *e, void *aux UNUSED) {
 struct spte *
 spt_create_file_entry(void *vaddr, struct file *file, off_t ofs, 
                       size_t read_bytes, size_t zero_bytes, bool writable) {
-    struct spte *spte = malloc(sizeof *spte);
+    struct spte *spte = malloc(sizeof(struct spte));
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);
@@ -79,7 +79,7 @@ spt_create_file_entry(void *vaddr, struct file *file, off_t ofs,
 
 struct spte *
 spt_create_swap_entry(void *vaddr, size_t swap_slot) {
-    struct spte *spte = malloc(sizeof *spte);
+    struct spte *spte = malloc(sizeof (struct spte));
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);
