@@ -13,8 +13,6 @@
 #include "pagedir.h"
 #include "process.h"
 
-#define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
-
 typedef void (*page_load_func)(struct spte *entry, void *frame);
 
 /* Number of page faults processed. */

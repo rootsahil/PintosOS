@@ -23,6 +23,7 @@
 #include "userprog/fd_table.h"
 #include "userprog/syscall.h"
 
+#define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 
 tid_t process_execute (const char *file_name);
 int process_wait (tid_t);

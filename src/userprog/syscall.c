@@ -196,6 +196,7 @@ syscall_handler (struct intr_frame *f)
       get_arguments(f, args, 2);
       int fd = (int) args[0];
       void *addr = (void *) args[1];
+
       f->eax = sys_mmap(fd, addr);
       break;
     }
@@ -458,25 +459,36 @@ static bool validate_mmap_input(int fd, void *addr) {
 mapid_t sys_mmap(int fd, void *addr) {   
     struct thread *cur = thread_current();
 
-    // Validate input
+    /* 
+      Address must be page aligned 
+      File descriptor must be valid, ie not the console
+    */
     if (addr == NULL  || pg_ofs(addr) != 0 || fd < 2) {
       return -1;
     }
 
+    /* 
+      fd must point to a valid file.
+    */
     struct file *file = fd_table_find(cur, fd);
     if (!file) {
       return -1;
     }
+
     struct file *file_copy = file_reopen(file);
     off_t f_length = file_length(file);
 
     // Check if any page in the range is already mapped to an executable or mapped files
-    // TODO: need to check if it overlaps space reserved for the stack. ( not sure if we have done this already)
     for (off_t offset = 0; offset < f_length; offset += PGSIZE) { 
         size_t bytes_remaining = f_length - offset;
         size_t page_read_bytes = bytes_remaining < PGSIZE ? bytes_remaining : PGSIZE;
         size_t page_zero_bytes = PGSIZE - page_read_bytes;
-        if (spt_lookup(cur, addr + offset) != NULL) {
+        void * vaddr = addr + offset;
+        if (spt_lookup(cur, vaddr) != NULL) {
+            return -1;
+        }
+        // If the address is in the stack, return -1
+        if (vaddr < PHYS_BASE && vaddr >= PHYS_BASE - MAX_STACK_SIZE){
             return -1;
         }
     }
