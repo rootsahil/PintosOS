@@ -184,6 +184,9 @@ kill (struct intr_frame *f)
 static void
 page_fault (struct intr_frame *f) 
 {
+
+// printf("fault");
+
   bool not_present;  /* True: not-present page, false: writing r/o page. */
   bool write;        /* True: access was write, false: access was read. */
   bool user;         /* True: access by user, false: access by kernel. */
@@ -236,6 +239,7 @@ page_fault (struct intr_frame *f)
 
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
+    // printf("spt");
     page_load_func loading_function = page_load_handlers[spte->type];
 
     ASSERT (loading_function != NULL);
@@ -288,6 +292,7 @@ page_fault (struct intr_frame *f)
       if (!install_page(pg_round_down(fault_addr), frame, true)) {
         palloc_free_page(frame);
         frame_free(frame); 
+        printf("install page failed");
         sys_exit(-1);
       }
   } 
