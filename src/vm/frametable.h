@@ -17,7 +17,7 @@ struct frame_entry {
 void frame_table_init(void);
 void *frame_allocate(void *upage, struct thread *owner);
 void destroy_frame_table(void);
-void frame_free(void *frame);
+void frame_free(void *upage);
 
 void *frame_evict(void);
 

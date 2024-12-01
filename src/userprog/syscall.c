@@ -421,7 +421,7 @@ void sys_munmap(mapid_t mapping_id) {
     
     size_t remaining_bytes = entry->length;
 
-    // we loop through all the pages that mke this memory mapped region
+    // we loop through all the pages that make this memory mapped region
     for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
         struct spte *spte = spt_lookup(cur, current_addr);
 
@@ -433,8 +433,10 @@ void sys_munmap(mapid_t mapping_id) {
             }
 
         }
+        // printf("unmapping memory: %x\n", current_addr);
 
         spt_delete(cur, current_addr);
+        frame_free(spte->upage);
     }
 
     mmap_remove(cur, mapping_id);
@@ -503,6 +505,7 @@ mapid_t sys_mmap(int fd, void *addr) {
         size_t zero_bytes = PGSIZE - read_bytes;
         struct spte *spte = spt_create_file_entry(current_addr, file_copy, offset, read_bytes, zero_bytes, true);
         spt_insert(cur, spte);
+        // printf("Mapping memory: %x\n", current_addr);
         current_addr += PGSIZE;
         offset += read_bytes;
         f_length -= read_bytes;

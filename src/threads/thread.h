@@ -146,7 +146,6 @@ struct thread
    void *saved_user_esp; //useufl for giving us access to esp when in kenrel mode in page fault
    int next_mapping_id;   //the next unique id when files are memory maped
    struct hash mmap_table;
-
     /* Owned by thread.c. */
    unsigned magic;                     /* Detects stack overflow. */
   };

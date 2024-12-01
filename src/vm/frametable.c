@@ -14,9 +14,9 @@ static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 //static void *frame_evict(void);
-struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
+static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
 static struct frame_entry *select_victim_frame(void);
-struct frame_entry *frame_lookup(void *frame_addr);
+static struct frame_entry *frame_lookup(void *upage);
 
 // static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 // static void *frame_evict(void);
@@ -25,13 +25,13 @@ struct frame_entry *frame_lookup(void *frame_addr);
 static 
 unsigned frame_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct frame_entry *fte = hash_entry(e, struct frame_entry, hash_elem);
-    return hash_bytes(&fte->frame_addr, sizeof fte->frame_addr);
+    return hash_bytes(&fte->upage, sizeof fte->upage);
 }
 static 
 bool frame_less_func(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct frame_entry *fte_a = hash_entry(a, struct frame_entry, hash_elem);
     const struct frame_entry *fte_b = hash_entry(b, struct frame_entry, hash_elem);
-    return fte_a->frame_addr < fte_b->frame_addr;
+    return fte_a->upage < fte_b->upage;
 }
 
 void frame_table_init(void) {
@@ -48,32 +48,33 @@ void *frame_allocate(void *upage, struct thread *owner) {
     if (frame == NULL) {
         // Evict frame using clock algorithm
         frame_evict();
-        frame = palloc_get_page(PAL_USER);        
+        frame = palloc_get_page(PAL_USER);  
+        ASSERT (frame);      
     }
-
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     ASSERT (fte != NULL);
 
     fte->frame_addr = frame;
     fte->owner = owner;
     fte->upage = upage;
-    lock_acquire(&frame_table_lock);
-    hash_insert(&frame_table, &fte->hash_elem);
-    lock_release(&frame_table_lock);
+    frame_insert(frame, upage, owner);
 
     return frame;
 }
 
 // Free the frame and remove the entry from the frame table
-void frame_free(void *frame) {
-    struct frame_entry *fte = frame_lookup(frame);
-    lock_acquire(&frame_table_lock);
+void frame_free(void *upage) {
+    struct frame_entry *fte = frame_lookup(upage);
     if (fte != NULL) {
+        lock_acquire(&frame_table_lock);
         hash_delete(&frame_table, &fte->hash_elem);
+        list_remove(&fte->list_elem);
+        lock_release(&frame_table_lock);
+
         palloc_free_page(fte->frame_addr);
+        pagedir_clear_page(fte->owner->pagedir, fte->upage);
         free(fte);
     }
-    lock_release(&frame_table_lock);
 }
 
 void destroy_frame_table(void) {
@@ -88,32 +89,34 @@ void frame_table_destructor(struct hash_elem *e, void *aux UNUSED) {
     free(fte);
 }
  
-struct frame_entry *frame_lookup(void *frame_addr) {
-    lock_acquire(&frame_table_lock);
+static struct frame_entry *frame_lookup(void *upage) {
     struct frame_entry tmp;
-    tmp.frame_addr = frame_addr;
+    tmp.upage = upage;
 
+    lock_acquire(&frame_table_lock);
     struct hash_elem *e = hash_find(&frame_table, &tmp.hash_elem);
+    lock_release(&frame_table_lock);
+
     if (e == NULL){
         return NULL;
     }
     struct frame_entry *res = hash_entry(e, struct frame_entry, hash_elem);
-    lock_release(&frame_table_lock);
     return res;
 }
  
-struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner) {
+static struct frame_entry *frame_insert(void *frame, void *upage, struct thread *owner) {
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     if (fte == NULL) {
         return NULL;
     }
 
     fte->frame_addr = frame;
-    fte->upage = page;
+    fte->upage = upage;
     fte->owner = owner;
 
     lock_acquire(&frame_table_lock);
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
+    list_push_back(&recency_list, &fte->list_elem);
     lock_release(&frame_table_lock);
 
     if (result != NULL) { // when equal element exists in the table 
@@ -160,71 +163,30 @@ struct frame_entry *select_victim_frame(void) {
 }
 //static 
 void *frame_evict(void) {
-    lock_acquire(&frame_table_lock);
 
     struct frame_entry *victim = select_victim_frame();
-    
-    // Remove frame from frame table 
-    // or do we directly swap? 
-    // we could potentially just directly swap the owner of the frame.
-    // instead of freeing it and then swapping it
+    ASSERT (victim);
 
+    struct spte *spte = spt_lookup(victim->owner, victim->upage);
 
-    struct thread *owner = victim->owner;
-
-    /* Check if the page is already in SPT*/
-    struct spte *spte = spt_lookup(owner, victim->upage);
+    /* If no SPTE, the we create swap slot for it*/
     if (spte == NULL) {
-        spte = spt_create_swap_entry(victim->upage, 0);
-    }
-
-    if (spte->type == PAGE_FILE && !spte->writable) {
-        // non-writable file-backed page 
-        spte->is_in_memory = false;
+        struct spte *spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
+        spt_insert(victim, spte);
     } 
 
-    else if (spte->is_in_swap) {
-        // page already in swap 
-        spte->is_in_memory = false; 
-    }
-
-    // clean page 
-    else if (!pagedir_is_dirty(owner->pagedir, spte->upage)) { // clean page 
-        spte->is_in_memory = false;
-    }
-
-    // Write back to swap if page is dirty 
     else {
-
-        if (spte->type == PAGE_FILE) {
-            // Write back to the file system
-            file_seek(spte->data.file.file, spte->data.file.offset);
-            file_write(spte->data.file.file, victim->frame_addr, spte->data.file.read_bytes);
-            
-    } else {
-                
-            size_t swap_slot = swap_out(victim->frame_addr);
-
-            // If no frame can be evicted without allocating a swap slot, 
-            // but swap is full, panic the kernel.
-            if (swap_slot == BITMAP_ERROR)
-            {
-                PANIC("Swap is full, cannot evict frame.");
+        if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
+            if (spte->type == PAGE_FILE) {
+                file_write_at(SPTE_FILE(spte, file), victim->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+            } else {
+                swap_out(victim->frame_addr);
             }
-            
-            spte->data.swap.swap_slot = swap_slot;
-            spte->is_in_swap = true;
         }
-        spte->is_in_memory = false;
-    } 
+    }
 
 
-    frame_free(victim->frame_addr);
 
-    hash_delete(&frame_table, &victim->hash_elem);
-    fm_table_decrement_ref(victim->frame_addr);
+    frame_free(victim->upage);
 
-    pagedir_clear_page(owner->pagedir, spte->upage);
-    // TODO: remove references to frame from any page table which refers to it 
-    lock_release(&frame_table_lock);
 }
