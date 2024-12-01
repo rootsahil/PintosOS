@@ -2,6 +2,7 @@
 #define USERPROG_EXCEPTION_H
 
 #include "vm/spt.h"
+#include "userprog/syscall.h"
 
 /* Page fault error code bits that describe the cause of the exception.  */
 #define PF_P 0x1    /* 0: not-present page. 1: access rights violation. */
