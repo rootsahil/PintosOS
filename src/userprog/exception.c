@@ -185,6 +185,9 @@ kill (struct intr_frame *f)
 static void
 page_fault (struct intr_frame *f) 
 {
+
+// printf("fault");
+
   bool not_present;  /* True: not-present page, false: writing r/o page. */
   bool write;        /* True: access was write, false: access was read. */
   bool user;         /* True: access by user, false: access by kernel. */
@@ -237,6 +240,7 @@ page_fault (struct intr_frame *f)
 
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
+    // printf("spt");
     page_load_func loading_function = page_load_handlers[spte->type];
 
     ASSERT (loading_function != NULL);
@@ -264,42 +268,31 @@ page_fault (struct intr_frame *f)
     spte->is_in_memory = true;
       
     } 
-    else if (fault_addr != NULL && (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32)){
+    else if (fault_addr != NULL && fault_addr < PHYS_BASE && fault_addr >= esp - 32){
       // stack growth implemented 
+      printf("grow");
+      // printf("%p", esp);
       
       // if growing the stack will exceed the max stack size, exi
-      if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
+      if ((PHYS_BASE - esp + PAGE_SIZE) > MAX_STACK_SIZE) {
+        printf("exceeded limit");
         sys_exit(-1);
       }
 
       void *frame = frame_allocate(pg_round_down(fault_addr), cur);
+      memset(frame, 0, PGSIZE);
 
-      if (frame == NULL) {
-        sys_exit(-1);
-      }
-
-      void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
-
-      if (kpage == NULL) {
-        sys_exit(-1);
-      }
-
-      memset(kpage, 0, PGSIZE);
-
-      if (!install_page(pg_round_down(fault_addr), kpage, true)) {
-        palloc_free_page(kpage);
+      if (!install_page(pg_round_down(fault_addr), frame, true)) {
         frame_free(frame); 
+        printf("install page failed");
         sys_exit(-1);
       }
-<<<<<<< HEAD
-
-  } else {
-    
-=======
   } 
 
   else {
->>>>>>> 3e4248b199a05887fef2ac4caecb69d477a05144
+    printf("else case");
+    printf("%p", esp);
+    printf("%p", fault_addr);
     sys_exit(-1);
 
   }

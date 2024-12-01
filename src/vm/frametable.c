@@ -160,7 +160,6 @@ struct frame_entry *select_victim_frame(void) {
 }
 //static 
 void *frame_evict(void) {
-    lock_acquire(&frame_table_lock);
 
     struct frame_entry *victim = select_victim_frame();
     
@@ -169,23 +168,12 @@ void *frame_evict(void) {
     // we could potentially just directly swap the owner of the frame.
     // instead of freeing it and then swapping it
 
-
     struct thread *owner = victim->owner;
 
     /* Check if the page is already in SPT*/
     struct spte *spte = spt_lookup(owner, victim->upage);
     if (spte == NULL) {
         spte = spt_create_swap_entry(victim->upage, 0);
-    }
-
-    if (spte->type == PAGE_FILE && !spte->writable) {
-        // non-writable file-backed page 
-        spte->is_in_memory = false;
-    } 
-
-    else if (spte->is_in_swap) {
-        // page already in swap 
-        spte->is_in_memory = false; 
     }
 
     // clean page 
@@ -218,13 +206,9 @@ void *frame_evict(void) {
         spte->is_in_memory = false;
     } 
 
-
     frame_free(victim->frame_addr);
 
-    hash_delete(&frame_table, &victim->hash_elem);
-    fm_table_decrement_ref(victim->frame_addr);
 
-    pagedir_clear_page(owner->pagedir, spte->upage);
-    // TODO: remove references to frame from any page table which refers to it 
     lock_release(&frame_table_lock);
 }
+
