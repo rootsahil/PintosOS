@@ -264,143 +264,38 @@ page_fault (struct intr_frame *f)
     loading_function(spte, frame);
     spte->is_in_memory = true;
       
-    } else if (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32){
-    // stack growth implemented 
+    } else if (fault_addr != NULL && (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32)){
+      // stack growth implemented 
     
-    // if growing the stack will exceed the max stack size, exi
-    if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
-      sys_exit(-1);
-    }
+      // if growing the stack will exceed the max stack size, exi
+      if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
+        sys_exit(-1);
+      }
 
-     /* Insert the new stack page into the supplemental page table. */
-    if (!spt_insert(cur, pg_round_down(fault_addr), PAGE_ZERO, true, NULL, 0, 0, PGSIZE, 0)) {
-      sys_exit(-1);
-    }
+      void *frame = frame_allocate(pg_round_down(fault_addr), cur);
 
-        /* Update the spte flags. */
-    struct spte *new_spte = spt_lookup(cur, pg_round_down(fault_addr));
-    if (new_spte != NULL) {
-      new_spte->is_in_memory = true;
-      new_spte->is_in_swap = false;
-    }
+      if (frame == NULL) {
+        sys_exit(-1);
+      }
 
-    void *frame = frame_allocate(pg_round_down(fault_addr), cur);
+      void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
 
-    if (frame == NULL) {
-      sys_exit(-1);
-    }
+      if (kpage == NULL) {
+        sys_exit(-1);
+      }
 
-    void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
+      memset(kpage, 0, PGSIZE);
 
-    if (kpage == NULL) {
-      sys_exit(-1);
-    }
+      if (!install_page(pg_round_down(fault_addr), kpage, true)) {
+        palloc_free_page(kpage);
+        frame_free(frame); 
+        sys_exit(-1);
+      }
 
-    memset(kpage, 0, PGSIZE);
-
-    if (!install_page(pg_round_down(fault_addr), kpage, true)) {
-      palloc_free_page(kpage);
-      frame_free(frame); 
-      sys_exit(-1);
-    }
+  } else {
     
-
-  } 
-   else  {
-    printf ("Page fault at %p: %s error %s page in %s context.\n",
-          fault_addr,
-          not_present ? "not present" : "rights violation",
-          write ? "writing" : "reading",
-          user ? "user" : "kernel");
-    kill (f);
+    sys_exit(-1);
 
   }
-
   
 }
-
-
-// void page_fault(struct intr_frame *f) {
-//   bool not_present;  /* True: not-present page, false: writing r/o page. */
-//   bool write;        /* True: access was write, false: access was read. */
-//   bool user;         /* True: access by user, false: access by kernel. */
-//   void *fault_addr;  /* Fault address. */
-
-//   /* Obtain faulting address, the virtual address that was accessed to cause the fault. */
-//   asm ("movl %%cr2, %0" : "=r" (fault_addr));
-
-//   /* Turn interrupts back on (they were only off so that we could be assured of reading CR2 before it changed). */
-//   intr_enable();
-
-//   /* Count page faults. */
-//   page_fault_cnt++;
-
-//   /* Determine cause. */
-//   not_present = (f->error_code & PF_P) == 0;
-//   write = (f->error_code & PF_W) != 0;
-//   user = (f->error_code & PF_U) != 0;
-
-//   struct thread *cur = thread_current();
-//   void *esp = user ? f->esp : cur->saved_user_esp;
-
-//   /* Check if the fault address is a valid user address. */
-//   if (!is_user_vaddr(fault_addr)) {
-//     sys_exit(-1);
-//   }
-
-//   /* Locate the page that faulted in the supplemental page table. */
-//   struct spte *spte = spt_lookup(cur, pg_round_down(fault_addr));
-//   if (spte != NULL) {
-    
-//     /* Obtain a frame to store the page. */
-//     void *frame = frame_allocate(fault_addr, cur);
-//     if (frame == NULL) {
-//       frame = frame_evict(); // Eviction if necessary
-//     }
-
-//     /* Fetch the data into the frame. */
-//     page_load_func loading_function = page_load_handlers[spte->type];
-//     ASSERT(loading_function != NULL);
-//     loading_function(spte, frame);
-
-//     /* Point the page table entry for the faulting virtual address to the frame. */
-//     if (!install_page(spte->upage, frame, spte->writable)) {
-//       frame_free(frame);
-//       sys_exit(-1);
-//     }
-
-//     spte->is_in_memory = true;
-//   }
-  
-  // else if (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32){
-  //   // stack growth implemented 
-  //   printf("poopppp");
-    
-  //   // if growing the stack will exceed the max stack size, exi
-  //   if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
-  //     sys_exit(-1);
-  //   }
-
-  //   void *frame = frame_allocate(pg_round_down(fault_addr), cur);
-
-  //   if (frame == NULL) {
-  //     sys_exit(-1);
-  //   }
-
-  //   memset(frame, 0, PGSIZE);
-
-  //   if (!install_page(pg_round_down(fault_addr), frame, true)) {
-  //     frame_free(frame);
-  //     sys_exit(-1);
-  //   }
-    
-  // } else {
-//     /* Invalid access, terminate the process. */
-//     printf("Page fault at %p: %s error %s page in %s context.\n",
-//            fault_addr,
-//            not_present ? "not present" : "rights violation",
-//            write ? "writing" : "reading",
-//            user ? "user" : "kernel");
-//     sys_exit(-1);
-//   }
-// }
