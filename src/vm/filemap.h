@@ -6,7 +6,7 @@
 #include "threads/synch.h"
 
 /* Global FM Table instance. */
-struct fm_table fm_table;
+struct fm_table fm_table; 
 
 struct fme {
     struct file *file;          // File backing this entry.

@@ -42,8 +42,19 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-  file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
- 
+  if (!entry->writable){
+    // non readable executable page: 
+    // check if the frame is already loaded using sharing_table
+    // if it is then just do nothing 
+    // if not then load the file into memory and 
+    // add it to the sharing table (file, frames).
+
+  }
+  else {
+
+  
+    file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
+  
     
     /* Check if virtual page already allocated */
     struct thread *t = thread_current ();
@@ -59,7 +70,7 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
     // printf("bytes read:%i\n", bytes_read);
     memset (frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
 
-    
+  }
 }
 
 page_load_func page_load_handlers[PAGE_TYPES_SIZE];
