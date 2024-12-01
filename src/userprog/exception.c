@@ -283,10 +283,28 @@ page_fault (struct intr_frame *f)
       frame_free(frame); 
       sys_exit(-1);
     }
+      memset(kpage, 0, PGSIZE);
+
+      if (!install_page(pg_round_down(fault_addr), kpage, true)) {
+        palloc_free_page(kpage);
+        frame_free(frame); 
+        sys_exit(-1);
+      }
+<<<<<<< HEAD
+
+  } else {
+    
+=======
   } 
 
   else {
+>>>>>>> 3e4248b199a05887fef2ac4caecb69d477a05144
     sys_exit(-1);
+
+  }
+  
+}
+
     //
 
   }
