@@ -24,7 +24,7 @@ static void page_fault (struct intr_frame *);
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
-    swap_in(entry->data.swap.swap_slot, frame);
+    swap_in(SPTE_SWAP(entry), frame);
 }
 
 page_load_func page_load_zero(struct spte *entry, void *frame) {
@@ -38,7 +38,7 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-  file_seek (entry->data.file.file, entry->data.file.offset);
+  file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
  
     
     /* Check if virtual page already allocated */
@@ -221,12 +221,11 @@ page_fault (struct intr_frame *f)
 
   struct spte *spte = spt_lookup(cur, fault_addr);
 
+  /* I/O operation needed to write to data into the faulted page */
   if (spte){
     page_load_func loading_function = page_load_handlers[spte->type];
 
-    //loading spte into memory and deleting its entry in the spt
     ASSERT (loading_function != NULL);
-    void* frame = frame_allocate(fault_addr, cur);
     
     void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
     if (kpage == NULL){
@@ -249,12 +248,14 @@ page_fault (struct intr_frame *f)
         pagedir_set_writable(cur->pagedir, spte->upage, spte->writable); 
       }
     }
-    loading_function(spte, frame);
+    loading_function(spte, kpage);
     spte->is_in_memory = true;
 
   } 
   else if (fault_addr < PHYS_BASE && fault_addr >= esp){
     // TODO: no stack growth implemented yet
+
+    // just need to memset the faulty page? 
     sys_exit(-1); 
   } else {
     sys_exit(-1);

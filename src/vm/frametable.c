@@ -42,7 +42,6 @@ void frame_table_init(void) {
 }
 
 void *frame_allocate(void *upage, struct thread *owner) {
-    lock_acquire(&frame_table_lock);
 
     // Obtain frame from user pool
     void *frame = palloc_get_page(PAL_USER);
@@ -58,6 +57,7 @@ void *frame_allocate(void *upage, struct thread *owner) {
     fte->frame_addr = frame;
     fte->owner = owner;
     fte->upage = upage;
+    lock_acquire(&frame_table_lock);
     hash_insert(&frame_table, &fte->hash_elem);
     lock_release(&frame_table_lock);
 
@@ -169,14 +169,14 @@ void *frame_evict(void) {
     // we could potentially just directly swap the owner of the frame.
     // instead of freeing it and then swapping it
 
-    if (victim == NULL) {
-        PANIC("no frame is available : (");
-    }
-
-    
 
     struct thread *owner = victim->owner;
+
+    /* Check if the page is already in SPT*/
     struct spte *spte = spt_lookup(owner, victim->upage);
+    if (spte == NULL) {
+        spte = spt_create_swap_entry(victim->upage, 0);
+    }
 
     if (spte->type == PAGE_FILE && !spte->writable) {
         // non-writable file-backed page 
@@ -201,7 +201,7 @@ void *frame_evict(void) {
             file_seek(spte->data.file.file, spte->data.file.offset);
             file_write(spte->data.file.file, victim->frame_addr, spte->data.file.read_bytes);
             
-        } else {
+    } else {
                 
             size_t swap_slot = swap_out(victim->frame_addr);
 
