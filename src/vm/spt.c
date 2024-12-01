@@ -7,7 +7,7 @@
 #include "threads/malloc.h"
 #include "userprog/exception.h"
 
-static void spte_destroy(struct hash_elem *e, void *aux UNUSED);
+static void spte_destructor(struct hash_elem *e, void *aux UNUSED);
 
 static unsigned spte_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct spte *entry = hash_entry(e, struct spte, hash_elem);
@@ -52,14 +52,16 @@ void spt_delete(struct thread *t, void *vaddr) {
 
 
 void spt_destroy(struct thread *t) {
-    hash_destroy(&t->spt, spte_destroy);
+    hash_destroy(&t->spt, spte_destructor);
 }
 
-static void spte_destroy(struct hash_elem *e, void *aux UNUSED) {
+static void spte_destructor(struct hash_elem *e, void *aux UNUSED) {
     struct spte *entry = hash_entry(e, struct spte, hash_elem);
     free(entry);
 }
 // Helper for creating new entries
+// Upage is the page-aligned virtual address that we will allocate a frame for
+// vaddr is the actual virtual address
 struct spte *
 spt_create_file_entry(void *vaddr, struct file *file, off_t ofs, 
                       size_t read_bytes, size_t zero_bytes, bool writable) {

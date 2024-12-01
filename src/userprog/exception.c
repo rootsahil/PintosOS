@@ -28,7 +28,7 @@ static void page_fault (struct intr_frame *);
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
-    swap_in(entry->data.swap.swap_slot, frame);
+    swap_in(SPTE_SWAP(entry), frame);
 }
 
 page_load_func page_load_zero(struct spte *entry, void *frame) {
@@ -42,7 +42,7 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-  file_seek (entry->data.file.file, entry->data.file.offset);
+  file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
  
     
     /* Check if virtual page already allocated */
@@ -228,7 +228,6 @@ page_fault (struct intr_frame *f)
 
   struct spte *spte = spt_lookup(cur, pg_round_down(fault_addr));
 
-  if (spte != NULL){ // allocate new frame and load
   // printf("spt nonsense");
 
   // If the supplemental page table indicates that the user process should not expect any data
@@ -236,11 +235,11 @@ page_fault (struct intr_frame *f)
   // the access is an attempt to write to a read-only page, then the access is invalid. Any invalid
   // access terminates the process and thereby frees all of its resources.
 
+  /* I/O operation needed to write to data into the faulted page */
+  if (spte){
     page_load_func loading_function = page_load_handlers[spte->type];
 
-    //loading spte into memory and deleting its entry in the spt
     ASSERT (loading_function != NULL);
-    void* frame = frame_allocate(fault_addr, cur);
     
     void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
     if (kpage == NULL){
@@ -261,12 +260,13 @@ page_fault (struct intr_frame *f)
         pagedir_set_writable(cur->pagedir, spte->upage, spte->writable); 
       }
     }
-    loading_function(spte, frame);
+    loading_function(spte, kpage);
     spte->is_in_memory = true;
       
-    } else if (fault_addr != NULL && (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32)){
+    } 
+    else if (fault_addr != NULL && (fault_addr < PHYS_BASE || fault_addr >= esp || fault_addr == esp - 4 || fault_addr == esp - 32)){
       // stack growth implemented 
-    
+      
       // if growing the stack will exceed the max stack size, exi
       if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
         sys_exit(-1);
@@ -291,9 +291,15 @@ page_fault (struct intr_frame *f)
         frame_free(frame); 
         sys_exit(-1);
       }
+<<<<<<< HEAD
 
   } else {
     
+=======
+  } 
+
+  else {
+>>>>>>> 3e4248b199a05887fef2ac4caecb69d477a05144
     sys_exit(-1);
 
   }
