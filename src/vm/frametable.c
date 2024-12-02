@@ -45,12 +45,15 @@ void *frame_allocate(void *upage, struct thread *owner) {
 
     // Obtain frame from user pool
     void *frame = palloc_get_page(PAL_USER);
+
     if (frame == NULL) {
         // Evict frame using clock algorithm
         frame_evict();
         frame = palloc_get_page(PAL_USER);  
         ASSERT (frame);      
     }
+    // printf("frame:%x for upage:%x\n", frame, upage);
+
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     ASSERT (fte != NULL);
 
@@ -70,9 +73,9 @@ void frame_free(void *upage) {
         hash_delete(&frame_table, &fte->hash_elem);
         list_remove(&fte->list_elem);
         lock_release(&frame_table_lock);
-
-        palloc_free_page(fte->frame_addr);
+        // printf("freeing frame:%x, and upage:%x\n", fte->frame_addr, fte->upage);
         pagedir_clear_page(fte->owner->pagedir, fte->upage);
+        palloc_free_page(fte->frame_addr);
         free(fte);
     }
 }
@@ -165,14 +168,27 @@ struct frame_entry *select_victim_frame(void) {
 void *frame_evict(void) {
 
     struct frame_entry *victim = select_victim_frame();
+
+    if (victim == NULL) {
+        PANIC('no frame to evict : (');
+    }
+
+
+
+
+    // printf("victim:%x\n", victim->frame_addr);
+    void *first_page = PHYS_BASE - 32;
+    // printf("%s\n", thread_current()->name);
+    // hex_dump(first_page, first_page, 32, true);
+    ASSERT (pagedir_get_page(victim->owner->pagedir, first_page));
     ASSERT (victim);
 
     struct spte *spte = spt_lookup(victim->owner, victim->upage);
 
     /* If no SPTE, the we create swap slot for it*/
     if (spte == NULL) {
-        struct spte *spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
-        spt_insert(victim, spte);
+        spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
+        spt_insert(victim->owner, spte);
     } 
 
     else {

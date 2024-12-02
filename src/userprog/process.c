@@ -174,7 +174,7 @@ start_process (void *file_name_)
   /* push fake return address*/
   push_zeros(&esp, sizeof(void*));
 
-  // hex_dump(esp, esp, PHYS_BASE - esp, true);
+  hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
   /* Start the user process by simulating a return from an
@@ -614,7 +614,7 @@ setup_stack (void **esp)
   uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+  kpage = palloc_get_page(PAL_USER | PAL_ZERO);
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
@@ -622,7 +622,7 @@ setup_stack (void **esp)
         *esp = PHYS_BASE;
       }
       else
-        palloc_free_page (kpage);
+        frame_free (kpage);
     }
   return success;
 }
