@@ -184,8 +184,8 @@ void *frame_evict(void) {
     ASSERT (victim);
 
     struct spte *spte = spt_lookup(victim->owner, victim->upage);
-
-    /* If no SPTE, the we create swap slot for it*/
+    /* If no SPTE, the we create swap slot for it
+        This corresponds to a stack page*/
     if (spte == NULL) {
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
         spt_insert(victim->owner, spte);
@@ -193,10 +193,14 @@ void *frame_evict(void) {
 
     else {
         if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
-            if (spte->type == PAGE_FILE) {
+            if (spte->is_segment){
+                spte->type = PAGE_SWAP;
+                SPTE_SWAP(spte) = swap_out(victim->frame_addr);
+            }
+            else if (spte->type == PAGE_FILE) {
                 file_write_at(SPTE_FILE(spte, file), victim->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
             } else {
-                swap_out(victim->frame_addr);
+                SPTE_SWAP(spte) = swap_out(victim->frame_addr);
             }
         }
     }

@@ -424,15 +424,14 @@ void sys_munmap(mapid_t mapping_id) {
     // we loop through all the pages that make this memory mapped region
     for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
         struct spte *spte = spt_lookup(cur, current_addr);
+        ASSERT(spte->type == PAGE_FILE);
 
-        if (spte->is_in_memory) {
-            
-            // we check for a dirty write - if theres a dirty write then we write back to the file
-            if (pagedir_is_dirty(cur->pagedir, spte->upage)) {
-                remaining_bytes -= file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
-            }
+          // we check for a dirty write - if theres a dirty write then we write back to the file
+          if (pagedir_is_dirty(cur->pagedir, spte->upage)) {
+              remaining_bytes -= file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+          }
 
-        }
+        
         // printf("unmapping memory: %x\n", current_addr);
 
         spt_delete(cur, current_addr);

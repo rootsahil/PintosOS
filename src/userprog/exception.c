@@ -28,7 +28,11 @@ static void page_fault (struct intr_frame *);
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
-    swap_in(SPTE_SWAP(entry), frame);
+    swap_in(frame, SPTE_SWAP(entry));
+    // Must have been dirty. Set dirty bit
+    pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
+    swap_drop(SPTE_SWAP(entry));
+
 }
 
 page_load_func page_load_zero(struct spte *entry, void *frame) {
@@ -56,9 +60,7 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
 
       return false; 
     }
-    printf("bytes read:%i, expected: %i\n", bytes_read, SPTE_FILE(entry, read_bytes));
     memset (frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
-    // hex_dump(frame, frame, PGSIZE, true);
 }
 
 page_load_func page_load_handlers[PAGE_TYPES_SIZE];
@@ -242,7 +244,6 @@ page_fault (struct intr_frame *f)
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
     
-    // printf("upage:%x\n", spte->upage);
 
     page_load_func loading_function = page_load_handlers[spte->type];
 
@@ -258,7 +259,7 @@ page_fault (struct intr_frame *f)
       ASSERT(kpage);
     } 
 
-    // printf("pagedir: %x\n", pagedir_get_page(cur->pagedir, spte->upage));
+
     loading_function(spte, kpage);
     /* Add the page to the process's address space. */
     if (!install_page (spte->upage, kpage, spte->writable)) 
@@ -266,7 +267,6 @@ page_fault (struct intr_frame *f)
       frame_free (kpage);
       sys_exit(-1);
     }     
-    spte->is_in_memory = true;
       
   } 
 
@@ -278,7 +278,7 @@ page_fault (struct intr_frame *f)
       sys_exit(-1);
     }
 
-    // printf("Allocating for the stack:");
+
     void *frame = frame_allocate(pg_round_down(fault_addr), cur);
 
     if (frame == NULL) {
@@ -295,7 +295,7 @@ page_fault (struct intr_frame *f)
   } 
 
   else {
-    // printf("fault:%x\n", fault_addr);
+
     sys_exit(-1);
 
   }

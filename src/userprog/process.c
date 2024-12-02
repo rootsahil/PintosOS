@@ -174,7 +174,7 @@ start_process (void *file_name_)
   /* push fake return address*/
   push_zeros(&esp, sizeof(void*));
 
-  hex_dump(esp, esp, PHYS_BASE - esp, true);
+  // hex_dump(esp, esp, PHYS_BASE - esp, true);
   if_.esp = esp;
 
   /* Start the user process by simulating a return from an
@@ -585,6 +585,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       }
       else {
         struct spte *spte = spt_create_file_entry(upage, file, ofs, page_read_bytes, page_zero_bytes, writable);
+        spte->is_segment = true;
         ASSERT (spte);
         spt_insert(thread_current(), spte);
       }
@@ -674,14 +675,13 @@ void vm_cleanup(struct thread *t) {
         for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
             struct spte *spte = spt_lookup(t, current_addr);
 
-            if (spte->is_in_memory) {
-                
-                // we check for a dirty write - if theres a dirty write then we write back to the file
-                if (pagedir_is_dirty(t->pagedir, spte->upage)) {
-                    file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
-                }
 
-            }
+              // we check for a dirty write - if theres a dirty write then we write back to the file
+              if (pagedir_is_dirty(t->pagedir, spte->upage) && spte->type == PAGE_FILE) {
+                  file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+              }
+
+            
 
             spt_delete(t, current_addr);
         }

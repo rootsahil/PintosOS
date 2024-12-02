@@ -18,7 +18,7 @@ vmsg (const char *format, va_list args, const char *suffix)
      atomically.  Otherwise kernel messages like "foo: exit(0)"
      can end up being interleaved if we're unlucky. */
   static char buf[1024];
-  printf("TESTNAME:%s, %x\n", test_name, pg_round_down(&test_name));
+  // printf("TESTNAME:%s, %x\n", test_name, pg_round_down(&test_name));
   snprintf (buf, sizeof buf, "(%s) ", test_name);
   vsnprintf (buf + strlen (buf), sizeof buf - strlen (buf), format, args);
   strlcpy (buf + strlen (buf), suffix, sizeof buf - strlen (buf));
