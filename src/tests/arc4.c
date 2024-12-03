@@ -34,6 +34,7 @@ arc4_init (struct arc4 *arc4, const void *key_, size_t size)
 void
 arc4_crypt (struct arc4 *arc4, void *buf_, size_t size)
 {
+
   uint8_t *buf = buf_;
   uint8_t *s;
   uint8_t i, j;
@@ -48,6 +49,8 @@ arc4_crypt (struct arc4 *arc4, void *buf_, size_t size)
       swap_byte (s + i, s + j);
       *buf++ ^= s[(s[i] + s[j]) & 255];
     }
+  // msg ("loop done %d %d %d", i, j, size);
+
   arc4->i = i;
   arc4->j = j;
 }

@@ -31,6 +31,7 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
     swap_in(frame, SPTE_SWAP(entry));
     // Must have been dirty. Set dirty bit
     pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
+    // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
     swap_drop(SPTE_SWAP(entry));
 
 }
@@ -61,6 +62,11 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
       return false; 
     }
     memset (frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
+  // printf("Loading in %x from file:%x, upage: %x\n", frame, SPTE_FILE(entry, file), entry->upage);
+  // if (frame == 0xc0361000 && entry->upage == 0x804a000){
+  //   hex_dump(frame, frame, SPTE_FILE(entry,read_bytes), true);
+  // }
+
 }
 
 page_load_func page_load_handlers[PAGE_TYPES_SIZE];
@@ -225,8 +231,8 @@ page_fault (struct intr_frame *f)
   //checking if the fault is valid
   // TODO: The check for !not_present is failing
 
-  if (!is_user_vaddr(fault_addr)) {
-    sys_exit(-1);
+  if (!is_user_vaddr(fault_addr) || fault_addr == NULL) {
+      sys_exit(-1);
   }
 
   // Locate page that faulted in SPT.
@@ -270,7 +276,7 @@ page_fault (struct intr_frame *f)
       
   } 
 
-  else if (fault_addr != NULL && (fault_addr < PHYS_BASE && fault_addr >= esp - 32)){
+  else if (fault_addr < PHYS_BASE && (fault_addr >= esp || fault_addr == esp - 32 || fault_addr == esp - 4)){
     // stack growth implemented 
     
     // if growing the stack will exceed the max stack size, exi
@@ -289,7 +295,6 @@ page_fault (struct intr_frame *f)
     memset(frame, 0, PGSIZE);
 
     if (!install_page(pg_round_down(fault_addr), frame, true)) {
-      frame_free(frame); 
       sys_exit(-1);
     }
   } 

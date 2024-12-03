@@ -585,11 +585,11 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       }
       else {
         struct spte *spte = spt_create_file_entry(upage, file, ofs, page_read_bytes, page_zero_bytes, writable);
-        spte->is_segment = true;
+        spte->is_data_segment = true;
         ASSERT (spte);
         spt_insert(thread_current(), spte);
+        // printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
       }
-      // printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
 
       /* Advance. */
       read_bytes -= page_read_bytes;
@@ -598,7 +598,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       // The bytes read from the file may span over multiple pages.
       // We create an spt entry for each page that we will be spanning over.
       upage += PGSIZE;
-      ofs += page_read_bytes;
+      ofs += PGSIZE;
     }
 
   return true;

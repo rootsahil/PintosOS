@@ -137,7 +137,6 @@ syscall_handler (struct intr_frame *f)
       f->eax = sys_open(file);
       lock_release(&file_lock);
 
-      
       break;
     }
     case SYS_FILESIZE:{
@@ -153,13 +152,15 @@ syscall_handler (struct intr_frame *f)
       get_arguments(f, args, 3);
       int fd = (int) args[0];
       unsigned size = (unsigned) args[2];
-      safe_access_page(args[1],size);
       void *buffer = (void *) args[1];
+      safe_access_page(args[1],size);
       lock_acquire(&file_lock);
       f->eax = sys_read(fd, buffer, size);
       lock_release(&file_lock);
       break;
     }
+
+
     case SYS_SEEK:{
       void *args[2];
       get_arguments(f, args, 2);
@@ -363,8 +364,9 @@ static void sys_close(int fd){
 
 static int sys_open(const char *file_name){
   struct thread* cur = thread_current();
-  if (file_name == NULL)
+  if (file_name == NULL){
     return -1;
+  }
   struct file *file = filesys_open(file_name);
   if (file == NULL){
     return -1;
@@ -382,7 +384,9 @@ safe_access_page(void *pointer, unsigned size){
   for (void *esp = pg_round_down(pointer); esp <= endOfData; esp += PGSIZE){
     if (esp != NULL && 
       is_user_vaddr(esp) && // Valid user address
-      pagedir_get_page(thread_current()->pagedir, esp) != NULL) // Points to mapped virtual memory
+      (pagedir_get_page(thread_current()->pagedir, esp) != NULL  // Points to mapped virtual memory
+      || spt_lookup(thread_current(), pg_round_down(esp)))
+      )
       return;
     else{
       sys_exit(-1);
@@ -475,8 +479,9 @@ mapid_t sys_mmap(int fd, void *addr) {
     if (!file) {
       return -1;
     }
-
+    lock_acquire(&file_lock);
     struct file *file_copy = file_reopen(file);
+    lock_release(&file_lock);
     off_t f_length = file_length(file);
 
     // Check if any page in the range is already mapped to an executable or mapped files

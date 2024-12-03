@@ -25,7 +25,7 @@ struct spte {
     enum page_type type;            // Type of page (FILE, SWAP, etc)
     bool writable;                  // Whether page is writable
     struct hash_elem hash_elem;     // Hash table element
-    bool is_segment;               // Whether page is part of a segment
+    bool is_data_segment;               // Whether page is part of a segment
     union {
         struct {
             struct file *file;

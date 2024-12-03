@@ -169,17 +169,8 @@ void *frame_evict(void) {
 
     struct frame_entry *victim = select_victim_frame();
 
-    if (victim == NULL) {
-        PANIC('no frame to evict : (');
-    }
-
-
-
-
     // printf("victim:%x\n", victim->frame_addr);
     void *first_page = PHYS_BASE - 32;
-    // printf("%s\n", thread_current()->name);
-    // hex_dump(first_page, first_page, 32, true);
     ASSERT (pagedir_get_page(victim->owner->pagedir, first_page));
     ASSERT (victim);
 
@@ -190,12 +181,13 @@ void *frame_evict(void) {
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
         spt_insert(victim->owner, spte);
     } 
-
     else {
         if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
-            if (spte->is_segment){
+            if (spte->is_data_segment){
                 spte->type = PAGE_SWAP;
                 SPTE_SWAP(spte) = swap_out(victim->frame_addr);
+                // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->frame_addr, spte->upage, SPTE_SWAP(spte));
+
             }
             else if (spte->type == PAGE_FILE) {
                 file_write_at(SPTE_FILE(spte, file), victim->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
@@ -204,7 +196,6 @@ void *frame_evict(void) {
             }
         }
     }
-
 
 
     frame_free(victim->upage);
