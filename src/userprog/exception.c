@@ -42,58 +42,8 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-
-
-    // non readable executable page: 
-    // check if the frame is already loaded using sharing_table
-    // if it is then just do nothing 
-    // if not then load the file into memory and 
-    // add it to the sharing table (file, frames).
-
-  if (!entry->writable){
-    struct fme *file_map_entry = fm_table_lookup(SPTE_FILE(entry, file));
-
-    // if in table, it is already loaded and we increment the ref count. 
-    if (file_map_entry != NULL) {
-      fm_table_increment_ref(file_map_entry);
-      return; 
-    } 
-    
-  // not in the table, then load into memory and add to sharing table
-  
-
-    file_seek(SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
-
-
-    // Cap the number of bytes to read for the current page to handle partial reads. 
-    size_t page_read_bytes = PGSIZE;
-    if (SPTE_FILE(entry, read_bytes) < PGSIZE) {
-        page_read_bytes = SPTE_FILE(entry, read_bytes);
-    }
-    
-    if (file_read(SPTE_FILE(entry, file), frame, page_read_bytes) != (int)page_read_bytes) {
-      PANIC("Failed to read whole file into frame");
-    }
-
-    size_t page_zero_bytes = PGSIZE - page_read_bytes; 
-
-    memset(frame + page_read_bytes, 0, page_zero_bytes);
-
-
-    fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset),
-                    page_read_bytes, page_zero_bytes,
-                    frame);
-    
-
-  }
-  else {
-
   
     file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
-  
-    
-    /* Check if virtual page already allocated */
-    struct thread *t = thread_current ();
 
     size_t page_read_bytes = PGSIZE;
     if (SPTE_FILE(entry, read_bytes) < PGSIZE) {
@@ -112,6 +62,12 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
     size_t page_zero_bytes = PGSIZE - page_read_bytes; 
     // printf("bytes read:%i\n", bytes_read);
     memset (frame + page_read_bytes, 0, page_zero_bytes);
+
+    if (!entry->writable){
+
+    fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset),
+                    page_read_bytes, page_zero_bytes,
+                    frame);
 
   }
 }
@@ -303,19 +259,42 @@ page_fault (struct intr_frame *f)
     /* Check if the page upage has already been installed*/
     if (kpage == NULL){
       
-      /* Get a new page of memory. */
-      kpage = frame_allocate (spte->upage, cur);
-      ASSERT(kpage);
+      struct fme *fme = fm_table_lookup(SPTE_FILE(spte, file));
 
-      /* Add the page to the process's address space. */
-      if (!install_page (spte->upage, kpage, spte->writable)) 
+      // check if entry is in the fm table 
+      // if it is, then point kpage to the frame in the fme
+      // installpage
+
+      if (fme)
       {
-        frame_free (kpage);
-        sys_exit(-1);
-      }     
+        kpage = fme->frame_addr;
+
+        // if (!install_page (spte->upage, kpage, spte->writable)) 
+        // {
+        // frame_free (kpage);
+        // sys_exit(-1);
+        // }
+
+        fm_table_increment_ref(fme);
+
+      } else {
+
+        /* Get a new page of memory. */
+        kpage = frame_allocate (spte->upage, cur);
+        ASSERT(kpage);
+
+        /* Add the page to the process's address space. */
+        if (!install_page (spte->upage, kpage, spte->writable)) 
+        {
+          frame_free (kpage);
+          sys_exit(-1);
+        } 
+
+        loading_function(spte, kpage);
+          
+      }  
     } 
 
-    loading_function(spte, kpage);
     spte->is_in_memory = true;
       
   } 
@@ -334,21 +313,13 @@ page_fault (struct intr_frame *f)
       sys_exit(-1);
     }
 
-
     memset(frame, 0, PGSIZE);
 
     if (!install_page(pg_round_down(fault_addr), frame, true)) {
       frame_free(frame); 
       sys_exit(-1);
     }
-      memset(frame, 0, PGSIZE);
 
-      if (!install_page(pg_round_down(fault_addr), frame, true)) {
-        palloc_free_page(frame);
-        frame_free(frame); 
-        printf("install page failed");
-        sys_exit(-1);
-      }
   } 
 
   else {

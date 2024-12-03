@@ -19,7 +19,7 @@ static bool
 fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct fme *entry_a = hash_entry(a, struct fme, hash_elem);
     const struct fme *entry_b = hash_entry(b, struct fme, hash_elem);
-    return file_get_inode(entry_a->file) < file_get_inode(entry_b->file);
+    return file_hash(entry_a->file) < file_hash(entry_b->file);
 }
 
 

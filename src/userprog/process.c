@@ -577,7 +577,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
         a segment page can have multiple users pages associated with it
 
       */
-      if (spte) {
+      if (spte ) {
         // TODO: 
         // If the page is already in the spt, we just load that segment? 
         // Simple fix, its still not lazy loading. 
