@@ -42,12 +42,48 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
-  if (!entry->writable){
+
+
     // non readable executable page: 
     // check if the frame is already loaded using sharing_table
     // if it is then just do nothing 
     // if not then load the file into memory and 
     // add it to the sharing table (file, frames).
+
+  if (!entry->writable){
+    struct fme *file_map_entry = fm_table_lookup(SPTE_FILE(entry, file));
+
+    // if in table, it is already loaded and we increment the ref count. 
+    if (file_map_entry != NULL) {
+      fm_table_increment_ref(file_map_entry);
+      return; 
+    } 
+    
+  // not in the table, then load into memory and add to sharing table
+  
+
+    file_seek(SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
+
+
+    // Cap the number of bytes to read for the current page to handle partial reads. 
+    size_t page_read_bytes = PGSIZE;
+    if (SPTE_FILE(entry, read_bytes) < PGSIZE) {
+        page_read_bytes = SPTE_FILE(entry, read_bytes);
+    }
+    
+    if (file_read(SPTE_FILE(entry, file), frame, page_read_bytes) != (int)page_read_bytes) {
+      PANIC("Failed to read whole file into frame");
+    }
+
+    size_t page_zero_bytes = PGSIZE - page_read_bytes; 
+
+    memset(frame + page_read_bytes, 0, page_zero_bytes);
+
+
+    fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset),
+                    page_read_bytes, page_zero_bytes,
+                    frame);
+    
 
   }
   else {
@@ -59,16 +95,23 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
     /* Check if virtual page already allocated */
     struct thread *t = thread_current ();
 
+    size_t page_read_bytes = PGSIZE;
+    if (SPTE_FILE(entry, read_bytes) < PGSIZE) {
+        page_read_bytes = SPTE_FILE(entry, read_bytes);
+    }
+
     /* I/O Operation*/
-    size_t bytes_read = file_read (SPTE_FILE(entry, file), frame, SPTE_FILE(entry, read_bytes));
+    size_t bytes_read = file_read (SPTE_FILE(entry, file), frame, page_read_bytes);
     /* Load data into the page. */
-    if (bytes_read != (int) SPTE_FILE(entry, read_bytes)) {
+    if (bytes_read != (int)page_read_bytes) {
       // Disk read error -> load error
 
       return false; 
     }
+
+    size_t page_zero_bytes = PGSIZE - page_read_bytes; 
     // printf("bytes read:%i\n", bytes_read);
-    memset (frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
+    memset (frame + page_read_bytes, 0, page_zero_bytes);
 
   }
 }

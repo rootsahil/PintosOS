@@ -10,7 +10,7 @@ struct fm_table fm_table;
 
 struct fme {
     struct file *file;          // File backing this entry.
-    mapid_t mid;                // Mapping ID.
+    // mapid_t mid;                // Mapping ID.
     off_t offset;               // File offset for the mapping.
     size_t read_bytes;          // Bytes to read from the file.
     size_t zero_bytes;          // Bytes to zero after reading.
@@ -27,9 +27,9 @@ struct fm_table {
 
 
 void fm_table_init(void);
-struct fme *fm_table_lookup(mapid_t mid);
-struct fme *fm_table_insert(mapid_t mid, struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, void *frame);
-void fm_table_remove(mapid_t mid);
+struct fme *fm_table_lookup(struct file *file);
+struct fme *fm_table_insert(struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, void *frame);
+void fm_table_remove(struct file *file);
 void fm_table_increment_ref(struct fme *entry);
 void fm_table_decrement_ref(struct fme *entry);
 
