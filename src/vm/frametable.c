@@ -16,7 +16,7 @@ static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 //static void *frame_evict(void);
 static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
 static struct frame_entry *select_victim_frame(void);
-static struct frame_entry *frame_lookup(void *upage);
+struct frame_entry *frame_lookup(void *upage);
 
 // static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 // static void *frame_evict(void);
@@ -42,7 +42,6 @@ void frame_table_init(void) {
 }
 
 void *frame_allocate(void *upage, struct thread *owner) {
-
     // Obtain frame from user pool
     void *frame = palloc_get_page(PAL_USER);
     if (frame == NULL) {
@@ -51,12 +50,13 @@ void *frame_allocate(void *upage, struct thread *owner) {
         frame = palloc_get_page(PAL_USER);  
         ASSERT (frame);      
     }
-    struct frame_entry *fte = malloc(sizeof(struct frame_entry));
-    ASSERT (fte != NULL);
+    // struct frame_entry *fte = malloc(sizeof(struct frame_entry));
+    // ASSERT (fte != NULL);
 
-    fte->frame_addr = frame;
-    fte->owner = owner;
-    fte->upage = upage;
+    // fte->frame_addr = frame;
+    // list_init(fte->owners);
+    // list_push_back(fte->owners, &owner->owner_elem);
+    // fte->upage = upage;
     frame_insert(frame, upage, owner);
 
     return frame;
@@ -72,7 +72,13 @@ void frame_free(void *upage) {
         lock_release(&frame_table_lock);
 
         palloc_free_page(fte->frame_addr);
-        pagedir_clear_page(fte->owner->pagedir, fte->upage);
+        // pagedir_clear_page(fte->owner->pagedir, fte->upage);
+
+        for (struct list_elem *current = list_begin(&fte->owners); current != list_end(&fte->owners); current = list_next(current)){
+            struct thread *cur_owner = list_entry(current, struct thread, owner_elem);
+            pagedir_clear_page(cur_owner->pagedir, fte->upage);
+        }
+
         free(fte);
     }
 }
@@ -89,7 +95,7 @@ void frame_table_destructor(struct hash_elem *e, void *aux UNUSED) {
     free(fte);
 }
  
-static struct frame_entry *frame_lookup(void *upage) {
+struct frame_entry *frame_lookup(void *upage) {
     struct frame_entry tmp;
     tmp.upage = upage;
 
@@ -110,21 +116,34 @@ static struct frame_entry *frame_insert(void *frame, void *upage, struct thread 
         return NULL;
     }
 
-    fte->frame_addr = frame;
-    fte->upage = upage;
-    fte->owner = owner;
-
     lock_acquire(&frame_table_lock);
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
     list_push_back(&recency_list, &fte->list_elem);
     lock_release(&frame_table_lock);
 
     if (result != NULL) { // when equal element exists in the table 
-        free(fte);
-        return NULL;
-    }
+            free(fte);
+            struct frame_entry *existingentry = hash_entry(result, struct frame_entry, hash_elem);
+            ASSERT(existingentry);
+            list_push_back(&existingentry->owners, &owner->owner_elem);
+            return existingentry;
+        }
+
+    fte->frame_addr = frame;
+    fte->upage = upage;
+    fte->is_accessed = false;
+    list_init(&fte->owners);
+    list_push_back(&fte->owners, &owner->owner_elem);
+    
+    list_init(&fte->thread_upage_pairs);
+    struct thread_upage_pair *tup = malloc(sizeof(struct thread_upage_pair));
+    tup->thread = owner;
+    tup->upage = upage; 
+    list_push_back(&fte->thread_upage_pairs, &tup->thread_upage_elem);
 
     return fte;
+
+
 }
 
 static
@@ -144,8 +163,21 @@ struct frame_entry *select_victim_frame(void) {
     while (true) {
         struct frame_entry *fte = list_entry(clock_hand, struct frame_entry, list_elem);
 
-        if (pagedir_is_accessed(fte->owner->pagedir, fte->upage)) {
-            pagedir_set_accessed(fte->owner->pagedir, fte->upage, false);
+        struct list_elem *owner_t; 
+
+        for (owner_t = list_begin (&fte->owners); owner_t != list_end (&fte->owners); owner_t = list_remove (owner_t))
+        {
+            struct thread *cur_owner = list_entry(owner_t, struct thread, owner_elem);
+            
+            if (pagedir_is_accessed(cur_owner->pagedir, fte->upage)) {
+                fte->is_accessed = true;
+                pagedir_set_accessed(cur_owner->pagedir, fte->upage, false);
+            }
+
+        }
+        
+        if (fte->is_accessed) {
+            fte->is_accessed = false;
             clock_hand = list_next(clock_hand);
             if (clock_hand == list_end(&recency_list)) {
                 clock_hand = list_begin(&recency_list);
@@ -161,22 +193,58 @@ struct frame_entry *select_victim_frame(void) {
         }
     }
 }
+
+
+struct thread_upage_pair *thread_upage_lookup(struct thread *t, struct frame_entry *fte) {
+    struct list_elem *e;
+    for (e = list_begin(&fte->thread_upage_pairs); e != list_end(&fte->thread_upage_pairs); e = list_next(e)) {
+        struct thread_upage_pair *tup = list_entry(e, struct thread_upage_pair, thread_upage_elem);
+        if (tup->thread == t) {
+            return tup;
+        }
+    }
+    return NULL;
+}
+
 //static 
 void *frame_evict(void) {
 
     struct frame_entry *victim = select_victim_frame();
     ASSERT (victim);
 
-    struct spte *spte = spt_lookup(victim->owner, victim->upage);
+    // remove the frame from all owner thread's pagedir
+
+    struct list_elem *owner_t; 
+
+    for (owner_t = list_begin (&victim->owners); owner_t != list_end (&victim->owners); owner_t = list_remove (owner_t))
+     {
+        struct thread *t = list_entry(owner_t, struct thread, owner_elem);
+
+        struct thread_upage_pair *tup = thread_upage_lookup(t, victim);
+        
+        pagedir_clear_page(t->pagedir, tup->upage);
+
+        // each thread has its own upage which maps to the frame that we want to evict
+        // the victim has the upage of the thread which (whixh first loaded it into memory) it only. 
+        // so we need to store the information of (thread, upage) for every thread which maps to the frame in frame_entry. 
+     }
+
+
+    // all threads in owner list point to the same frame, so just get the first one. 
+    struct list_elem *e = list_front(&victim->owners);
+
+    struct thread *an_owner_thread = list_entry(e, struct thread, owner_elem);
+
+    struct spte *spte = spt_lookup(an_owner_thread, victim->upage);
 
     /* If no SPTE, the we create swap slot for it*/
     if (spte == NULL) {
         struct spte *spte = spt_create_swap_entry(victim->upage, swap_out(victim->frame_addr));
-        spt_insert(victim, spte);
+        spt_insert(an_owner_thread, spte);
     } 
 
     else {
-        if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
+        if (pagedir_is_dirty(an_owner_thread->pagedir, victim->upage)) {
             if (spte->type == PAGE_FILE) {
                 file_write_at(SPTE_FILE(spte, file), victim->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
             } else {
@@ -185,6 +253,7 @@ void *frame_evict(void) {
         }
     }
 
+    
 
 
     frame_free(victim->upage);

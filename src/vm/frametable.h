@@ -6,13 +6,20 @@
 #include "lib/kernel/hash.h"
 
 
+struct thread_upage_pair {
+    struct thread *thread;
+    void *upage; 
+    struct list_elem thread_upage_elem; 
+};
+
 struct frame_entry {
     void *frame_addr;      // Physical address of the frame
     void *upage;            // Virtual address mapped to the frame
-    struct thread *owner;
+    struct list owners;      //list of owners
+    struct list thread_upage_pairs; // list of (thread, upage) pairs 
     struct hash_elem hash_elem; // Hash element for frame table
     struct list_elem list_elem; // List element for recency list
-    
+    bool is_accessed;           // True if frame has been accessed recently
 };
 
 void frame_table_init(void);

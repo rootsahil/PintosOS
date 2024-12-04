@@ -234,11 +234,8 @@ page_fault (struct intr_frame *f)
   }
 
   // Locate page that faulted in SPT.
-  // printf("faultaddr: %x, thread: %s\n", pg_round_down(fault_addr), cur->name);
 
   struct spte *spte = spt_lookup(cur, pg_round_down(fault_addr));
-
-  // printf("spt nonsense");
 
   // If the supplemental page table indicates that the user process should not expect any data
   // at the address it was trying to access, or if the page lies within kernel virtual memory, or if
@@ -266,7 +263,20 @@ page_fault (struct intr_frame *f)
       if (fme)
       {
         kpage = fme->frame_addr;
-        fm_table_increment_ref(fme);
+
+        // we want to also add (thread, upage) info in the frame entry 
+        
+        struct frame_entry *fe = frame_lookup(spte->upage);
+
+        struct thread_upage_pair *tup = malloc(sizeof(struct thread_upage_pair));
+        ASSERT(tup);
+
+        tup->thread = cur;
+        tup->upage = spte->upage;
+
+        list_push_back(&fe->thread_upage_pairs, &tup->thread_upage_elem);
+
+        list_push_back(&fe->owners, &cur->owner_elem);
 
       } else {
 

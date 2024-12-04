@@ -204,6 +204,7 @@ pagedir_is_accessed (uint32_t *pd, const void *vpage)
 void
 pagedir_set_accessed (uint32_t *pd, const void *vpage, bool accessed) 
 {
+  // fte->is_accessed = accessed;
   uint32_t *pte = lookup_page (pd, vpage, false);
   if (pte != NULL) 
     {

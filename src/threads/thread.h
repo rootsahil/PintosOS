@@ -148,6 +148,7 @@ struct thread
    struct hash mmap_table;
     /* Owned by thread.c. */
    unsigned magic;                     /* Detects stack overflow. */
+   struct list_elem owner_elem;
   };
 
 /* If false (default), use round-robin scheduler.
