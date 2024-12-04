@@ -40,19 +40,25 @@ void frame_table_init(void) {
     lock_init(&frame_table_lock);
     clock_hand = NULL;
 }
-
+void *frame_allocate_pinned() {
+    void *kpage = frame_allocate(NULL, NULL);
+    struct frame_entry *fte = frame_lookup(kpage);
+    fte->is_pinned = true;
+    return kpage;
+}
 void *frame_allocate(void *upage, struct thread *owner) {
 
     // Obtain frame from user pool
-    void *kpage = palloc_get_page(PAL_USER);
+    void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
 
     if (kpage == NULL) {
         // Evict frame using clock algorithm
+        // we could just return the evicted frame from frame evict
+        // instead of just calling palloc_get_page again
         frame_evict();
-        kpage = palloc_get_page(PAL_USER);  
+        kpage = palloc_get_page(PAL_USER | PAL_ZERO);  
         ASSERT (kpage);      
     }
-    // printf("frame:%x for upage:%x\n", frame, upage);
 
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     ASSERT (fte != NULL);
@@ -60,6 +66,7 @@ void *frame_allocate(void *upage, struct thread *owner) {
     fte->kpage = kpage;
     fte->owner = owner;
     fte->upage = upage;
+    fte->is_pinned = false;
     frame_insert(kpage, upage, owner);
 
     return kpage;
@@ -73,7 +80,9 @@ void frame_free(void *kpage) {
         hash_delete(&frame_table, &fte->hash_elem);
         list_remove(&fte->list_elem);
         // printf("freeing frame:%x, and upage:%x\n", fte->kpage, fte->upage);
-        pagedir_clear_page(fte->owner->pagedir, fte->upage);
+        if (!fte->is_pinned){
+            pagedir_clear_page(fte->owner->pagedir, fte->upage);
+        }
         palloc_free_page(fte->kpage);
         free(fte);
         lock_release(&frame_table_lock);
@@ -133,6 +142,7 @@ static struct frame_entry *frame_insert(void *kpage, void *upage, struct thread 
 
 static
 struct frame_entry *select_victim_frame(void) {
+
     lock_acquire(&frame_table_lock);
     
     if (list_empty(&recency_list)) {
@@ -147,7 +157,13 @@ struct frame_entry *select_victim_frame(void) {
 
     while (true) {
         struct frame_entry *fte = list_entry(clock_hand, struct frame_entry, list_elem);
-
+        if (fte->is_pinned){
+            clock_hand = list_next(clock_hand);
+            if (clock_hand == list_end(&recency_list)) {
+                clock_hand = list_begin(&recency_list);
+            }
+            continue;
+        }
         if (pagedir_is_accessed(fte->owner->pagedir, fte->upage)) {
             pagedir_set_accessed(fte->owner->pagedir, fte->upage, false);
             clock_hand = list_next(clock_hand);

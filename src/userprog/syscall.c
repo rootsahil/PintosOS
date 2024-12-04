@@ -328,10 +328,21 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   if (file == NULL) {
     return -1; 
   }
-  off_t bytes_read = file_read(file, buffer, size);
-  return bytes_read;    
-}
+  off_t total_bytes_read = 0;
+  
+  for (int i = 0; i < size; i += PGSIZE) {
+    void *pinned_page = frame_allocate_pinned();
+    off_t read_bytes = total_bytes_read + PGSIZE > size ? size - total_bytes_read : PGSIZE;
+    off_t bytes_read = file_read(file, pinned_page, read_bytes);
 
+    memcpy(buffer + total_bytes_read, pinned_page, bytes_read);
+
+    total_bytes_read += bytes_read;
+
+    frame_free(pinned_page);
+  }
+  return total_bytes_read;    
+}
 static void sys_seek(int fd, unsigned position) {
   // Change next byte to be read/written in fd to position. 
 

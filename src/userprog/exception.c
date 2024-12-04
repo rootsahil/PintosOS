@@ -32,7 +32,6 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
     // Must have been dirty. Set dirty bit
     pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
     // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
-    // swap_drop(SPTE_SWAP(entry));
 
 }
 

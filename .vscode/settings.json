@@ -69,7 +69,8 @@
         "memorymappedfiles.h": "c",
         "condition_variable": "c",
         "semaphore": "c",
-        "fd_table.h": "c"
+        "fd_table.h": "c",
+        "cstring": "c"
     },
     "C_Cpp.default.defines": [
 		"USERPROG"
