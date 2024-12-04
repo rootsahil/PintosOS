@@ -28,3 +28,5 @@ test_main (void)
       fail ("expected text differs from actual");
     }
 }
+
+// pintos --gdb --filesys-size=2 -p tests/userprog/read-boundary -a read-boundary -p ../../tests/userprog/sample.txt -a sample.txt --swap-size=8 -- -q  -f run read-boundary 

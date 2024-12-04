@@ -135,3 +135,6 @@ test_main (void)
   merge ();
   verify ();
 }
+
+
+//pintos --gdb  --filesys-size=2 -p tests/vm/page-merge-seq -a page-merge-seq -p tests/vm/child-sort -a child-sort --swap-size=8 -- -q  -f run page-merge-seq

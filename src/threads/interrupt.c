@@ -376,7 +376,7 @@ intr_handler (struct intr_frame *frame)
 
   /* Complete the processing of an external interrupt. */
   if (external) 
-    {
+    { 
       ASSERT (intr_get_level () == INTR_OFF);
       ASSERT (intr_context ());
 
