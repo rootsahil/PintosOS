@@ -7,8 +7,8 @@
 
 
 struct frame_entry {
-    void *frame_addr;      // Physical address of the frame
-    void *upage;            // Virtual address mapped to the frame
+    void *kpage;              // Kernel Virtual Address corresponding to the frame
+    void *upage;              // User Virtual Address corresponding to the frame
     struct thread *owner;
     struct hash_elem hash_elem; // Hash element for frame table
     struct list_elem list_elem; // List element for recency list
@@ -17,8 +17,8 @@ struct frame_entry {
 void frame_table_init(void);
 void *frame_allocate(void *upage, struct thread *owner);
 void destroy_frame_table(void);
-void frame_free(void *upage);
-
+void frame_free(void *kpage);
+struct frame_entry *frame_lookup(void *kpage);
 void *frame_evict(void);
 
 

@@ -4,6 +4,7 @@
 #include "vm/spt.h"
 #include "vm/memorymappedfiles.h"
 #include "vm/filemap.h"
+#include "vm/frametable.h"
 
 #define SYSTEM_CONSOLE 1
 #define MAX_CONSOLE_WRITE_SIZE 512 
@@ -437,9 +438,7 @@ void sys_munmap(mapid_t mapping_id) {
 
         
         // printf("unmapping memory: %x\n", current_addr);
-
         spt_delete(cur, current_addr);
-        frame_free(spte->upage);
     }
 
     mmap_remove(cur, mapping_id);

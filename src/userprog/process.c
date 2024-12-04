@@ -568,28 +568,13 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
          We will read PAGE_READ_BYTES bytes from FILE
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
-      size_t page_zero_bytes = PGSIZE - page_read_bytes;
-      struct spt_entry *spte = spt_lookup(thread_current(), upage);
-      /*
-        Insert segmentpage: 804c000, thread: sc-boundary, offset: 12288, upage: 804c000
-        Insert segmentpage: 804b000, thread: sc-boundary, offset: 16384, upage: 804b000
-        Insert segmentpage: 804c000, thread: sc-boundary, offset: 16408, upage: 804c018
-        a segment page can have multiple users pages associated with it
-
-      */
-      if (spte) {
-        // TODO: 
-        // If the page is already in the spt, we just load that segment? 
-        // Simple fix, its still not lazy loading. 
-        // Alternative: for each frame, we need a list of user pages 
-      }
-      else {
-        struct spte *spte = spt_create_file_entry(upage, file, ofs, page_read_bytes, page_zero_bytes, writable);
-        spte->is_data_segment = true;
-        ASSERT (spte);
-        spt_insert(thread_current(), spte);
+      size_t page_zero_bytes = PGSIZE - page_read_bytes;      
+      struct spte *spte = spt_create_file_entry(upage, file, ofs, page_read_bytes, page_zero_bytes, writable);
+      spte->is_data_segment = writable;
+      ASSERT (spte);
+      spt_insert(thread_current(), spte);
         // printf("Insert segmentpage: %x, thread: %s, offset: %i, upage: %x\n", pg_round_down(upage), thread_current()->name, ofs, upage);
-      }
+      
 
       /* Advance. */
       read_bytes -= page_read_bytes;
@@ -615,7 +600,7 @@ setup_stack (void **esp)
   uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page(PAL_USER | PAL_ZERO);
+  kpage = frame_allocate(((uint8_t *) PHYS_BASE) - PGSIZE, thread_current());
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
@@ -669,65 +654,8 @@ void vm_cleanup(struct thread *t) {
     hash_first(&mmap_it, &t->mmap_table);
 
 
-    while (hash_next(&mmap_it)) {
-        struct mmap_entry *entry = hash_entry(hash_cur(&mmap_it), struct mmap_entry, hash_elem);
-        // we loop through all the pages that mke this memory mapped region
-        for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
-            struct spte *spte = spt_lookup(t, current_addr);
 
+    mmap_table_destroy(t);
 
-              // we check for a dirty write - if theres a dirty write then we write back to the file
-              if (pagedir_is_dirty(t->pagedir, spte->upage) && spte->type == PAGE_FILE) {
-                  file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
-              }
-
-            
-
-            spt_delete(t, current_addr);
-        }
-
-    }
-
-    mmap_table_destroy(&t->mmap_table);
-
-
-    // struct hash_iterator it;
-    // hash_first(&it, &t->spt);
-
-    // while (hash_next(&it)) {
-    //     struct spte *entry = hash_entry(hash_cur(&it), struct spte, hash_elem);
-    //     if (entry->is_in_memory) {
-    //         struct frame_entry *frame = frame_lookup(entry->upage);
-    //         if (frame == NULL) {
-    //             PANIC("fram in memory but not found in frame table : ((((");
-    //         }
-    //         if (entry->type == PAGE_FILE && !entry->writable) {
-    //             struct fme *fme = fm_table_lookup(entry->file, entry->offset);
-    //             if (fme != NULL) {
-    //                 fm_table_decrement_ref(fme);
-    //                 if (fme->ref_count == 0) {
-    //                     fm_table_remove(entry->file, entry->offset);
-    //                     frame_free(frame->frame_addr);
-    //                 }
-    //             }
-    //         } else if (entry->type == PAGE_SWAP) {
-    //             swap_drop(entry->swap_slot);
-    //             frame_free(frame->frame_addr);
-    //         } else {
-    //             frame_free(frame->frame_addr);
-    //         }
-
-    //         hash_delete(&frame_table, &frame->hash_elem); //TODO which table dafuq
-    //         free(frame);
-    //     } else if (entry->type == PAGE_SWAP) {
-    //         // swap_free(entry->swap_slot); 
-    //         //TODO: undestand differences between swap free and swap drop and implement swap_free
-    //         swap_drop(entry->swap_slot);
-    //     }
-
-    //     hash_delete(&t->spt, &entry->hash_elem);
-    //     free(entry);
-
-    // }
-    // spt_destroy(t);
+    spt_destroy(t);
 }

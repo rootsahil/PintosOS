@@ -29,9 +29,9 @@ test_main (void)
   /* Encrypt zeros. */
   msg ("read/modify/write pass one");
   arc4_init (&arc4, "foobar", 6);
-  msg ("arc4_init 1 done, %x", buf);
+  // msg ("arc4_init 1 done, %x", buf);
   arc4_crypt (&arc4, buf, SIZE);
-  msg ("arc4_crypt 1 done %x", buf);
+  // msg ("arc4_crypt 1 done %x", buf);
 
   /* Decrypt back to zeros. */
   msg ("read/modify/write pass two");

@@ -32,7 +32,7 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
     // Must have been dirty. Set dirty bit
     pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
     // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
-    swap_drop(SPTE_SWAP(entry));
+    // swap_drop(SPTE_SWAP(entry));
 
 }
 
@@ -249,7 +249,10 @@ page_fault (struct intr_frame *f)
 
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
-    
+    // if (!(spte->writable && write)){
+    //   printf("Writing when its not writable\n");
+    //   sys_exit(-1);
+    // }
 
     page_load_func loading_function = page_load_handlers[spte->type];
 
@@ -270,7 +273,6 @@ page_fault (struct intr_frame *f)
     /* Add the page to the process's address space. */
     if (!install_page (spte->upage, kpage, spte->writable)) 
     {
-      frame_free (kpage);
       sys_exit(-1);
     }     
       
@@ -300,9 +302,7 @@ page_fault (struct intr_frame *f)
   } 
 
   else {
-
     sys_exit(-1);
-
   }
   
 }
