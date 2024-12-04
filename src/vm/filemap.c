@@ -12,14 +12,14 @@
 static unsigned
 fme_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct fme *entry = hash_entry(e, struct fme, hash_elem);
-    return file_hash(entry->file);
+    return hash_int(file_hash(entry->file) * entry->offset);
 }
 
 static bool
 fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct fme *entry_a = hash_entry(a, struct fme, hash_elem);
     const struct fme *entry_b = hash_entry(b, struct fme, hash_elem);
-    return file_hash(entry_a->file) < file_hash(entry_b->file);
+    return hash_int(file_hash(entry_a->file) * entry_a->offset) < hash_int(file_hash(entry_b->file) * entry_b->offset);
 }
 
 
@@ -31,10 +31,11 @@ fm_table_init(void) {
 
 
 struct fme *
-fm_table_lookup(struct file *file) {
+fm_table_lookup(struct file *file, off_t offset) {
     struct fme temp;
     struct hash_elem *e;
     temp.file = file ;
+    temp.offset = offset;
     lock_acquire(&fm_table.lock);
     e = hash_find(&fm_table.table, &temp.hash_elem);
     lock_release(&fm_table.lock);
@@ -56,6 +57,7 @@ fm_table_insert(struct file *file, off_t offset, size_t read_bytes, size_t zero_
     entry->zero_bytes = zero_bytes;
     entry->frame_addr = frame;
     entry->ref_count = 1;
+    list_init(&entry->sharing_list);
 
     lock_acquire(&fm_table.lock);
     hash_insert(&fm_table.table, &entry->hash_elem);
@@ -66,14 +68,20 @@ fm_table_insert(struct file *file, off_t offset, size_t read_bytes, size_t zero_
 
 /* Removes an FME from the FM Table. */
 void
-fm_table_remove(struct file *file) {
-    struct fme *entry = fm_table_lookup(file);
+fm_table_remove(struct file *file, off_t offset) {
+    struct fme *entry = fm_table_lookup(file, offset);
     if (entry == NULL) {
         return;
     }
 
     lock_acquire(&fm_table.lock);
     hash_delete(&fm_table.table, &entry->hash_elem);
+    // struct list_elem *e;
+    //  for (e = list_begin (&entry->sharing_list); e != list_end (&entry->sharing_list); e = list_remove (e))
+    //  {
+    //     struct thread *t = list_entry(e, struct thread, fmap_elem);
+    //     pagedir_clear_page(t->pagedir, entry->upage);
+    //  }
     lock_release(&fm_table.lock);
 
     free(entry);

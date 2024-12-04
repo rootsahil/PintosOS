@@ -260,7 +260,7 @@ process_exit (void)
   fd_table_destroy(cur);
 
 
-  vm_cleanup(cur);
+  // vm_cleanup(cur);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */

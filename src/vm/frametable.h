@@ -12,6 +12,7 @@ struct frame_entry {
     struct thread *owner;
     struct hash_elem hash_elem; // Hash element for frame table
     struct list_elem list_elem; // List element for recency list
+    
 };
 
 void frame_table_init(void);

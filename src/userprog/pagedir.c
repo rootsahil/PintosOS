@@ -27,12 +27,11 @@ pagedir_create (void)
 void
 pagedir_destroy (uint32_t *pd) 
 {
-  printf("pagedir");
   uint32_t *pde;
-
+  static int counter = 0;
+  // printf("pagedir_destroy called %d times\n", counter++);
   if (pd == NULL)
     return;
-
   ASSERT (pd != init_page_dir);
   for (pde = pd; pde < pd + pd_no (PHYS_BASE); pde++)
     if (*pde & PTE_P) 

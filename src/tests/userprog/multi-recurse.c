@@ -28,7 +28,6 @@ main (int argc UNUSED, char *argv[])
       if (code != n - 1)
         fail ("wait(exec(\"%s\")) returned %d", child_cmd, code);
     }
-  
   msg ("end %d", n);
   return n;
 }

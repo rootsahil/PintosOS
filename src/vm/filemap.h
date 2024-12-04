@@ -17,6 +17,7 @@ struct fme {
     void *frame_addr;           // Physical frame address.
     int ref_count;              // Reference count for the frame.
     struct hash_elem hash_elem; // For hash table operations.
+    struct list sharing_list;  // List of threads sharing this frame.
 };
 
 
@@ -27,9 +28,9 @@ struct fm_table {
 
 
 void fm_table_init(void);
-struct fme *fm_table_lookup(struct file *file);
+struct fme *fm_table_lookup(struct file *file, off_t offset);
 struct fme *fm_table_insert(struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, void *frame);
-void fm_table_remove(struct file *file);
+void fm_table_remove(struct file *file, off_t offset);
 void fm_table_increment_ref(struct fme *entry);
 void fm_table_decrement_ref(struct fme *entry);
 

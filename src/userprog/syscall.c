@@ -389,7 +389,6 @@ safe_access_page(void *pointer, unsigned size){
     }
   }
 }
-
 /*
   Safe memory access for string. Since we can't know the size of the string without accessing each byte
   We will have to iterate over each byte at a time and check if its a valid user address.

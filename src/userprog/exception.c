@@ -64,12 +64,10 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
     memset (frame + page_read_bytes, 0, page_zero_bytes);
 
     if (!entry->writable){
-
-    fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset),
-                    page_read_bytes, page_zero_bytes,
-                    frame);
-
-  }
+      fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset),
+                      page_read_bytes, page_zero_bytes,
+                      frame);
+    }
 }
 
 page_load_func page_load_handlers[PAGE_TYPES_SIZE];
@@ -259,7 +257,7 @@ page_fault (struct intr_frame *f)
     /* Check if the page upage has already been installed*/
     if (kpage == NULL){
       
-      struct fme *fme = fm_table_lookup(SPTE_FILE(spte, file));
+      struct fme *fme = fm_table_lookup(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
 
       // check if entry is in the fm table 
       // if it is, then point kpage to the frame in the fme
@@ -268,13 +266,6 @@ page_fault (struct intr_frame *f)
       if (fme)
       {
         kpage = fme->frame_addr;
-
-        // if (!install_page (spte->upage, kpage, spte->writable)) 
-        // {
-        // frame_free (kpage);
-        // sys_exit(-1);
-        // }
-
         fm_table_increment_ref(fme);
 
       } else {
@@ -282,18 +273,16 @@ page_fault (struct intr_frame *f)
         /* Get a new page of memory. */
         kpage = frame_allocate (spte->upage, cur);
         ASSERT(kpage);
-
-        /* Add the page to the process's address space. */
-        if (!install_page (spte->upage, kpage, spte->writable)) 
-        {
-          frame_free (kpage);
-          sys_exit(-1);
-        } 
-
         loading_function(spte, kpage);
           
       }  
     } 
+    /* Add the page to the process's address space. */
+    if (!install_page (spte->upage, kpage, spte->writable)) 
+    {
+      frame_free (kpage);
+      sys_exit(-1);
+    }
 
     spte->is_in_memory = true;
       
