@@ -28,7 +28,12 @@ static void page_fault (struct intr_frame *);
 
 page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
-    swap_in(SPTE_SWAP(entry), frame);
+    swap_in(frame, SPTE_SWAP(entry));
+    // Must have been dirty. Set dirty bit
+    pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
+    // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
+    // swap_drop(SPTE_SWAP(entry));
+
 }
 
 page_load_func page_load_zero(struct spte *entry, void *frame) {
@@ -216,6 +221,9 @@ page_fault (struct intr_frame *f)
   /* Count page faults. */
   page_fault_cnt++;
 
+  
+
+
   /* Determine cause. */
   not_present = (f->error_code & PF_P) == 0;
   write = (f->error_code & PF_W) != 0;
@@ -229,8 +237,8 @@ page_fault (struct intr_frame *f)
   //checking if the fault is valid
   // TODO: The check for !not_present is failing
 
-  if (!is_user_vaddr(fault_addr)) {
-    sys_exit(-1);
+  if (!is_user_vaddr(fault_addr) || fault_addr == NULL) {
+      sys_exit(-1);
   }
 
   // Locate page that faulted in SPT.
@@ -244,7 +252,11 @@ page_fault (struct intr_frame *f)
 
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
-    // printf("spt");
+    // if (!(spte->writable && write)){
+    //   printf("Writing when its not writable\n");
+    //   sys_exit(-1);
+    // }
+
     page_load_func loading_function = page_load_handlers[spte->type];
 
     ASSERT (loading_function != NULL);
@@ -278,6 +290,35 @@ page_fault (struct intr_frame *f)
 
         list_push_back(&fe->owners, &cur->owner_elem);
 
+        // Check for duplicates in thread_upage_pairs list
+        // struct list_elem *e;
+        // bool found = false;
+        // for (e = list_begin(&fe->thread_upage_pairs); e != list_end(&fe->thread_upage_pairs); e = list_next(e)) {
+        //     struct thread_upage_pair *existing_tup = list_entry(e, struct thread_upage_pair, thread_upage_elem);
+        //     if (existing_tup->thread == cur && existing_tup->upage == spte->upage) {
+        //         found = true;
+        //         break;
+        //     }
+        // }
+        // if (!found) {
+        //     list_push_back(&fe->thread_upage_pairs, &tup->thread_upage_elem);
+        // } else {
+        //     free(tup);
+        // }
+
+        // // Check for duplicates in owners list
+        // found = false;
+        // for (e = list_begin(&fe->owners); e != list_end(&fe->owners); e = list_next(e)) {
+        //     struct thread *existing_owner = list_entry(e, struct thread, owner_elem);
+        //     if (existing_owner == cur) {
+        //         found = true;
+        //         break;
+        //     }
+        // }
+        // if (!found) {
+        //     list_push_back(&fe->owners, &cur->owner_elem);
+        // }
+
       } else {
 
         /* Get a new page of memory. */
@@ -293,18 +334,17 @@ page_fault (struct intr_frame *f)
       frame_free (kpage);
       sys_exit(-1);
     }
-
-    spte->is_in_memory = true;
       
   } 
 
-  else if (fault_addr != NULL && (fault_addr < PHYS_BASE && fault_addr >= esp - 32)){
+  else if (fault_addr < PHYS_BASE && (fault_addr >= esp || fault_addr == esp - 32 || fault_addr == esp - 4)){
     // stack growth implemented 
     
     // if growing the stack will exceed the max stack size, exi
     if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
       sys_exit(-1);
     }
+
 
     void *frame = frame_allocate(pg_round_down(fault_addr), cur);
 
@@ -315,15 +355,12 @@ page_fault (struct intr_frame *f)
     memset(frame, 0, PGSIZE);
 
     if (!install_page(pg_round_down(fault_addr), frame, true)) {
-      frame_free(frame); 
       sys_exit(-1);
     }
-
   } 
 
   else {
     sys_exit(-1);
-
   }
   
 }

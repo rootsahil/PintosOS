@@ -57,6 +57,11 @@ void spt_destroy(struct thread *t) {
 
 static void spte_destructor(struct hash_elem *e, void *aux UNUSED) {
     struct spte *entry = hash_entry(e, struct spte, hash_elem);
+    // printf("Removing entry: %x for thread: %s\n", entry, thread_current()->name);
+    if (entry->type == PAGE_SWAP){
+        swap_drop(SPTE_SWAP(entry));
+    }
+    ASSERT (entry);
     free(entry);
 }
 // Helper for creating new entries
@@ -66,6 +71,7 @@ struct spte *
 spt_create_file_entry(void *vaddr, struct file *file, off_t ofs, 
                       size_t read_bytes, size_t zero_bytes, bool writable) {
     struct spte *spte = malloc(sizeof(struct spte));
+    // printf("Create spte: %x\n", spte);
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);
@@ -82,6 +88,8 @@ spt_create_file_entry(void *vaddr, struct file *file, off_t ofs,
 struct spte *
 spt_create_swap_entry(void *vaddr, size_t swap_slot) {
     struct spte *spte = malloc(sizeof (struct spte));
+    // printf("Create spte: %x\n", spte);
+
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);

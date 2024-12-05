@@ -7,7 +7,7 @@
 #include "threads/synch.h"
 #include "hash.h"
 #include "filesys/file.h"
-
+#include "spt.h"
 static
 unsigned mmap_hash_func(const struct hash_elem *e, void *aux UNUSED) {
     struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
@@ -59,13 +59,26 @@ void mmap_remove(struct thread *t, mapid_t mapping_id) {
         struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
 
         // Clean up resources
+
         file_close(entry->file);        
         free(entry);
     }
 }
 
 void mmap_entry_destroy_func(struct hash_elem *e, void *aux UNUSED) {
+    struct thread *t = thread_current();
     struct mmap_entry *entry = hash_entry(e, struct mmap_entry, hash_elem);
+    // printf("Removing entry: %x for thread: %s\n", entry->file, thread_current()->name);
+
+    ASSERT (entry);
+    for (void *current_addr = entry->vaddr; current_addr < entry->vaddr + entry->length; current_addr += PGSIZE) {
+            struct spte *spte = spt_lookup(t, current_addr);
+              // we check for a dirty write - if theres a dirty write then we write back to the file
+              if (pagedir_is_dirty(t->pagedir, spte->upage) && spte->type == PAGE_FILE) {
+                  file_write_at(SPTE_FILE(spte, file), spte->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+              }
+        }
+    
     file_close(entry->file);
     free(entry);
 }

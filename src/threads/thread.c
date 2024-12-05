@@ -337,7 +337,6 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   struct thread *t = thread_current();
 
-  spt_destroy(t);
 
   while (!list_empty(&t->locks_acquired)) {
     struct lock *lock_to_release = list_entry(list_front(&t->locks_acquired), struct lock, elem);

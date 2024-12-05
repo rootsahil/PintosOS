@@ -5,10 +5,10 @@
 #include "threads/init.h"
 #include "threads/pte.h"
 #include "threads/palloc.h"
-
+#include "vm/frametable.h"
 static uint32_t *active_pd (void);
 static void invalidate_pagedir (uint32_t *);
-
+static void convert_to_user_address (uint32_t *pd, void **vaddr);
 /* Creates a new page directory that has mappings for kernel
    virtual addresses, but none for user virtual addresses.
    Returns the new page directory, or a null pointer if memory
@@ -166,6 +166,8 @@ pagedir_clear_page (uint32_t *pd, void *upage)
 bool
 pagedir_is_dirty (uint32_t *pd, const void *vpage) 
 {
+  convert_to_user_address(pd, &vpage);
+
   uint32_t *pte = lookup_page (pd, vpage, false);
   return pte != NULL && (*pte & PTE_D) != 0;
 }
@@ -175,6 +177,8 @@ pagedir_is_dirty (uint32_t *pd, const void *vpage)
 void
 pagedir_set_dirty (uint32_t *pd, const void *vpage, bool dirty) 
 {
+  convert_to_user_address(pd, &vpage);
+
   uint32_t *pte = lookup_page (pd, vpage, false);
   if (pte != NULL) 
     {
@@ -195,6 +199,7 @@ pagedir_set_dirty (uint32_t *pd, const void *vpage, bool dirty)
 bool
 pagedir_is_accessed (uint32_t *pd, const void *vpage) 
 {
+  convert_to_user_address(pd, &vpage);
   uint32_t *pte = lookup_page (pd, vpage, false);
   return pte != NULL && (*pte & PTE_A) != 0;
 }
@@ -205,6 +210,8 @@ void
 pagedir_set_accessed (uint32_t *pd, const void *vpage, bool accessed) 
 {
   // fte->is_accessed = accessed;
+  convert_to_user_address(pd, &vpage);
+
   uint32_t *pte = lookup_page (pd, vpage, false);
   if (pte != NULL) 
     {
@@ -291,4 +298,32 @@ invalidate_pagedir (uint32_t *pd)
          "Translation Lookaside Buffers (TLBs)". */
       pagedir_activate (pd);
     } 
+}
+
+static void 
+convert_to_user_address(uint32_t *pd, void **vaddr) {
+    // If already user address, return
+    if (is_user_vaddr(*vaddr))
+        return;
+
+    // Kernel address
+    // TODO: this may get the upage really quickly
+    struct frame_entry *frame = frame_lookup(*vaddr);
+
+
+    // Get physical address of kernel virtual address
+    uintptr_t paddr = vtop(*vaddr);
+    // Search user space for matching physical address
+    for (void *uaddr = 0; uaddr < PHYS_BASE; uaddr += PGSIZE) {
+        // If this user page maps to same physical address
+        if (pagedir_get_page(pd, uaddr) == (void *)paddr) {
+            *vaddr = uaddr;
+            printf("Converted kernel address %p to user address %p\n", *vaddr, uaddr);
+            printf("From frame table: %p\n", frame->upage);
+            return;
+        }
+    }
+
+    // No matching user mapping found
+    PANIC("No user virtual address found for kernel address %p", *vaddr);
 }
