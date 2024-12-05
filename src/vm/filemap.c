@@ -12,14 +12,14 @@
 static unsigned
 fme_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct fme *entry = hash_entry(e, struct fme, hash_elem);
-    return hash_bytes(&entry->mid, sizeof(entry->mid));
+    return file_hash(entry->file) ^ entry->offset;
 }
 
 static bool
 fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct fme *entry_a = hash_entry(a, struct fme, hash_elem);
     const struct fme *entry_b = hash_entry(b, struct fme, hash_elem);
-    return entry_a->mid < entry_b->mid;
+    return file_hash(entry_a->file) ^ entry_a->offset < file_hash(entry_b->file) ^ entry_b->offset;
 }
 
 
@@ -31,10 +31,11 @@ fm_table_init(void) {
 
 
 struct fme *
-fm_table_lookup(mapid_t mid) {
+fm_table_lookup(struct file *file, off_t offset) {
     struct fme temp;
     struct hash_elem *e;
-    temp.mid = mid;
+    temp.file = file;
+    temp.offset = offset;
     lock_acquire(&fm_table.lock);
     e = hash_find(&fm_table.table, &temp.hash_elem);
     lock_release(&fm_table.lock);
@@ -43,17 +44,11 @@ fm_table_lookup(mapid_t mid) {
 }
 
 
-struct fme *
-fm_table_insert(mapid_t mid, struct file *file, off_t offset, size_t read_bytes, size_t zero_bytes, void *frame) {
+struct fme *fm_table_insert(struct file *file, off_t offset, void *frame){
     struct fme *entry = malloc(sizeof(struct fme));
-    if (entry == NULL) {
-        PANIC("Out of memory: Cannot allocate FME");
-    }
-
+    ASSERT (entry);
     entry->file = file;
     entry->offset = offset;
-    entry->read_bytes = read_bytes;
-    entry->zero_bytes = zero_bytes;
     entry->frame_addr = frame;
     entry->ref_count = 1;
 
@@ -66,8 +61,8 @@ fm_table_insert(mapid_t mid, struct file *file, off_t offset, size_t read_bytes,
 
 /* Removes an FME from the FM Table. */
 void
-fm_table_remove(mapid_t mid) {
-    struct fme *entry = fm_table_lookup(mid);
+fm_table_remove(struct file *file, off_t offset) {
+    struct fme *entry = fm_table_lookup(file, offset);
     if (entry == NULL) {
         return;
     }

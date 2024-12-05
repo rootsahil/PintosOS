@@ -12,6 +12,7 @@
 #include "userprog/syscall.h"
 #include "pagedir.h"
 #include "process.h"
+#include "vm/filemap.h"
 
 #define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 #define PAGE_SIZE (4 * (1 << 10)) // 4kB
@@ -61,10 +62,14 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
       return false; 
     }
     memset (frame + SPTE_FILE(entry, read_bytes), 0, SPTE_FILE(entry, zero_bytes));
-  // printf("Loading in %x from file:%x, upage: %x\n", frame, SPTE_FILE(entry, file), entry->upage);
-  // if (frame == 0xc0361000 && entry->upage == 0x804a000){
-  //   hex_dump(frame, frame, SPTE_FILE(entry,read_bytes), true);
-  // }
+
+  // If read only segment of the file, keep track in the fm-table for sharing
+  if (!entry->writable){
+      fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset), frame);
+      printf("create, owner: %x, upage: %x, kpage: %x\n", thread_current(), entry->upage, frame);
+
+  }
+
 
 }
 
@@ -235,11 +240,8 @@ page_fault (struct intr_frame *f)
   }
 
   // Locate page that faulted in SPT.
-  // printf("faultaddr: %x, thread: %s\n", pg_round_down(fault_addr), cur->name);
-
   struct spte *spte = spt_lookup(cur, pg_round_down(fault_addr));
-
-  // printf("spt nonsense");
+  
 
   // If the supplemental page table indicates that the user process should not expect any data
   // at the address it was trying to access, or if the page lies within kernel virtual memory, or if
@@ -248,33 +250,49 @@ page_fault (struct intr_frame *f)
 
   /* I/O operation needed to write to data into the faulted page */
   if (spte){
-    // if (!(spte->writable && write)){
-    //   printf("Writing when its not writable\n");
-    //   sys_exit(-1);
-    // }
 
     page_load_func loading_function = page_load_handlers[spte->type];
 
     ASSERT (loading_function != NULL);
+
     
     void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
+    if (spte->upage == 0xbffff000){
+      printf("faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+    }
 
+    
     /* Check if the page upage has already been installed*/
     if (kpage == NULL){
-      
+      struct fme *fme;
+      if (spte->type == PAGE_FILE){
+        fme = fm_table_lookup(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
+      }
+
+      if (fme){
+        // Don't need to load.  Just map the frame.
+        kpage = fme->frame_addr;
+        struct owner_entry *owner_entry = malloc(sizeof(struct owner_entry));
+        printf("found, owner: %x, upage: %x\n", cur, spte->upage);
+        owner_entry->owner = cur;
+        owner_entry->upage = spte->upage;
+        struct frame_entry *frame_entry = frame_lookup(kpage);
+        ASSERT(frame_entry);
+        list_push_back(&frame_entry->owner_list, &owner_entry->list_elem);
+      } else {
       /* Get a new page of memory. */
-      kpage = frame_allocate (spte->upage, cur);
-      ASSERT(kpage);
+        kpage = frame_allocate (spte->upage, cur);
+        printf("Allocating: faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+        ASSERT(kpage);
+        loading_function(spte, kpage);
+
+      }
+      /* Add the page to the process's address space. */
+      if (!install_page (spte->upage, kpage, spte->writable)) 
+      {
+        sys_exit(-1);
+      }     
     } 
-
-
-    loading_function(spte, kpage);
-    /* Add the page to the process's address space. */
-    if (!install_page (spte->upage, kpage, spte->writable)) 
-    {
-      sys_exit(-1);
-    }     
-      
   } 
 
   else if (fault_addr < PHYS_BASE && (fault_addr >= esp || fault_addr == esp - 32 || fault_addr == esp - 4)){
@@ -298,6 +316,7 @@ page_fault (struct intr_frame *f)
     if (!install_page(pg_round_down(fault_addr), frame, true)) {
       sys_exit(-1);
     }
+    ASSERT(pagedir_get_page(cur->pagedir, pg_round_down(fault_addr)) != NULL);
   } 
 
   else {

@@ -338,7 +338,6 @@ static int sys_read(int fd, void *buffer, unsigned size) {
     memcpy(buffer + total_bytes_read, pinned_page, bytes_read);
 
     total_bytes_read += bytes_read;
-
     frame_free(pinned_page);
   }
   return total_bytes_read;    

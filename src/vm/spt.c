@@ -71,7 +71,7 @@ struct spte *
 spt_create_file_entry(void *vaddr, struct file *file, off_t ofs, 
                       size_t read_bytes, size_t zero_bytes, bool writable) {
     struct spte *spte = malloc(sizeof(struct spte));
-    // printf("Create spte: %x\n", spte);
+    printf("Create spte: %x, %x\n", spte, vaddr);
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);
@@ -88,8 +88,10 @@ spt_create_file_entry(void *vaddr, struct file *file, off_t ofs,
 struct spte *
 spt_create_swap_entry(void *vaddr, size_t swap_slot) {
     struct spte *spte = malloc(sizeof (struct spte));
-    // printf("Create spte: %x\n", spte);
-
+    printf("Create spte: %x, %x\n", spte, vaddr);
+    if (vaddr == 0xbffff000) {
+        printf("Creating swap entry for stack\n");
+    }
     if (spte == NULL) return NULL;
     
     spte->upage = pg_round_down(vaddr);

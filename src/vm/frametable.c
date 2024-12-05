@@ -15,7 +15,6 @@ static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 //static void *frame_evict(void);
-static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
 static struct frame_entry *select_victim_frame(void);
 
 // static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
@@ -61,13 +60,19 @@ void *frame_allocate(void *upage, struct thread *owner) {
     }
 
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
+
     ASSERT (fte != NULL);
 
     fte->kpage = kpage;
     fte->owner = owner;
     fte->upage = upage;
+    list_init(&fte->owner_list);
     fte->is_pinned = false;
-    frame_insert(kpage, upage, owner);
+
+    lock_acquire(&frame_table_lock);
+    struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
+    list_push_back(&recency_list, &fte->list_elem);
+    lock_release(&frame_table_lock);
 
     return kpage;
 }
@@ -79,14 +84,31 @@ void frame_free(void *kpage) {
         lock_acquire(&frame_table_lock);
         hash_delete(&frame_table, &fte->hash_elem);
         list_remove(&fte->list_elem);
-        // printf("freeing frame:%x, and upage:%x\n", fte->kpage, fte->upage);
+
+        /* Clear all page table entries that share this frame*/
+        for (struct list_elem *e = list_begin(&fte->owner_list); e != list_end(&fte->owner_list); e = list_remove(e)) {
+            struct owner_entry *oe = list_entry(e, struct owner_entry, list_elem);
+            printf("%x, %x\n", oe, oe->owner);
+            printf("thread: %s, upage: %x\n", oe->owner->name, oe->upage);
+            pagedir_clear_page(oe->owner->pagedir, oe->upage);
+        
+            free(oe);
+        }
+        /* Pinned pages don't need to be cleared */
         if (!fte->is_pinned){
             pagedir_clear_page(fte->owner->pagedir, fte->upage);
         }
+        
+        /* Remove the file map entry if the frame is shared */
+        struct spte *spte = spt_lookup(fte->owner, fte->upage);
+        if (spte && spte->type == PAGE_FILE) {
+            fm_table_remove(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
+        }
+
+        /* Free resources */
         palloc_free_page(fte->kpage);
         free(fte);
         lock_release(&frame_table_lock);
-
     }
 }
 
@@ -116,30 +138,6 @@ struct frame_entry *frame_lookup(void *kpage) {
     struct frame_entry *res = hash_entry(e, struct frame_entry, hash_elem);
     return res;
 }
- 
-static struct frame_entry *frame_insert(void *kpage, void *upage, struct thread *owner) {
-    struct frame_entry *fte = malloc(sizeof(struct frame_entry));
-    if (fte == NULL) {
-        return NULL;
-    }
-
-    fte->kpage = kpage;
-    fte->upage = upage;
-    fte->owner = owner;
-
-    lock_acquire(&frame_table_lock);
-    struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
-    list_push_back(&recency_list, &fte->list_elem);
-    lock_release(&frame_table_lock);
-
-    if (result != NULL) { // when equal element exists in the table 
-        free(fte);
-        return NULL;
-    }
-
-    return fte;
-}
-
 static
 struct frame_entry *select_victim_frame(void) {
 
@@ -186,20 +184,20 @@ void *frame_evict(void) {
     struct frame_entry *victim = select_victim_frame();
 ////
     struct spte *spte = spt_lookup(victim->owner, victim->upage);
+    printf("Evicting frame: %x, %x\n", victim->kpage, victim->upage);
     /* If no SPTE, the we create swap slot for it
         This corresponds to a stack page*/
     if (spte == NULL) {
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->kpage));
-        pagedir_set_dirty(victim->owner->pagedir, victim->upage, true);
         spt_insert(victim->owner, spte);
-        // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
+        printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
     } 
     else {
         if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
             if (spte->is_data_segment){
                 spte->type = PAGE_SWAP;
                 SPTE_SWAP(spte) = swap_out(victim->kpage);
-                // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
+                printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
 
             }
             else if (spte->type == PAGE_FILE) {

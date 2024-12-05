@@ -32,7 +32,6 @@ struct spte {
             off_t offset;
             size_t read_bytes;
             size_t zero_bytes;
-            mapid_t mid;            // Only used if memory mapped
         } file;                     // For FILE and MMAP types
         
         struct {
