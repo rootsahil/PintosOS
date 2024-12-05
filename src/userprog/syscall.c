@@ -249,7 +249,23 @@ static int sys_write(int fd, const void *buffer, unsigned size){
 
   struct file *file = fd_table_find(thread_current(), fd);
   if (file){
+  
+    off_t total_bytes_read = 0;
+  
+    for (int i = 0; i < size; i += PGSIZE) {
+      void *pinned_page = frame_allocate_pinned();
+      off_t read_bytes = total_bytes_read + PGSIZE > size ? size - total_bytes_read : PGSIZE;
+      off_t bytes_read = file_read(file, pinned_page, read_bytes);
+
+      memcpy(buffer + total_bytes_read, pinned_page, bytes_read);
+
+      total_bytes_read += bytes_read;
+
+      frame_free(pinned_page);
+    }
+  
     off_t bytes_written = file_write(file, buffer, size);
+    
     return bytes_written;  
   }
 
@@ -269,26 +285,187 @@ static int sys_wait (pid_t child_pid){
    Executes a process and waits for it's ELF to be loaded. 
    Returns -1 if unsuccesful, otherwise returns the process id. 
 */
-static int sys_exec (const char *cmd_line){
-  return process_execute(cmd_line); 
+// static int sys_exec (const char *cmd_line){
+  
+//   if (cmd_line == NULL) {
+//     return false;
+//   }
+  
+//   int num_pages = strlen(cmd_line) / PGSIZE + 1;
+
+//   void *temp_cmd_line = frame_allocate_multiple_pinned(num_pages);
+//   ASSERT(temp_cmd_line);
+
+//   size_t bytes_copied = strlcpy(temp_cmd_line, cmd_line, strlen(cmd_line) + 1);  
+
+//   if (bytes_copied != strlen(cmd_line))
+//   {
+//     for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//       frame_free(temp_cmd_line + i);
+//     }  
+//     return false; 
+//   }
+  
+//   bool result = process_execute(temp_cmd_line); 
+
+//   for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//     frame_free(temp_cmd_line + i);
+//   }  
+
+//   return result; 
+// }
+
+static int sys_exec(const char *cmd_line) {
+    if (cmd_line == NULL) {
+        return -1;
+    }
+
+    // Allocate a single pinned page
+    void *temp_cmd_line = frame_allocate_pinned();
+    if (temp_cmd_line == NULL) {
+        return -1;
+    }
+
+    // Copy the command line to the pinned page
+    size_t bytes_copied = strlcpy(temp_cmd_line, cmd_line, strlen(cmd_line) + 1);
+
+    // Check if the entire command line was copied
+    if (bytes_copied != strlen(cmd_line)) {
+        frame_free(temp_cmd_line);
+        return -1;
+    }
+
+    // Execute the command line
+    tid_t tid = process_execute(temp_cmd_line);
+
+    // Free the pinned page
+    frame_free(temp_cmd_line);
+
+    return tid;
 }
 
 /* 
   Creates a file with the filename and initial_size
 */
+// static bool sys_create(const char *file_name, unsigned int initial_size) {
+  
+//   if (file_name == NULL) {
+//     return false;
+//   }
+//   int num_pages = strlen(file_name) / PGSIZE + 1;
+
+//   void *temp_file_name = frame_allocate_multiple_pinned(num_pages);
+
+//   ASSERT(temp_file_name);
+
+
+//   // we copy file_name into a buffer to trigger a page fault first, outside of 
+//   // the filesys call. 
+
+//   size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);  
+
+//   if (bytes_copied != strlen(file_name))
+//   {
+//     for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//       frame_free(temp_file_name + i);
+//     }  
+//     return false; 
+//   }
+  
+//   bool result = filesys_create(temp_file_name, initial_size); 
+
+//   for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//     frame_free(temp_file_name + i);
+//   }  
+
+//   return result; 
+// }
+
 static bool sys_create(const char *file_name, unsigned int initial_size) {
-  if (file_name == NULL) {
-    return false;
-  }
-  return filesys_create(file_name, initial_size); 
+    if (file_name == NULL) {
+        return false;
+    }
+
+    // Allocate a single pinned page
+    void *temp_file_name = frame_allocate_pinned();
+    if (temp_file_name == NULL) {
+        return false;
+    }
+
+    // Copy the file name to the pinned page
+    size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);
+
+    // Check if the entire file name was copied
+    if (bytes_copied != strlen(file_name)) {
+        frame_free(temp_file_name);
+        return false;
+    }
+
+    // Create the file
+    bool result = filesys_create(temp_file_name, initial_size);
+
+    // Free the pinned page
+    frame_free(temp_file_name);
+
+    return result;
 }
 
-static bool sys_remove(const char *file_name) {
+// static bool sys_remove(const char *file_name) {
+//   if (file_name == NULL) {
+//     return false;
+//   }
 
-  if (file_name == NULL) {
-    return false;
-  }
-  return filesys_remove(file_name); 
+//   int num_pages = strlen(file_name) / PGSIZE + 1;
+
+//   void *temp_file_name = frame_allocate_multiple_pinned(num_pages);
+//   ASSERT(temp_file_name);
+
+//   size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);  
+
+//   if (bytes_copied != strlen(file_name))
+//   {
+//     for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//       frame_free(temp_file_name + i);
+//     }  
+//     return false; 
+//   }
+  
+//   bool result = filesys_remove(temp_file_name); 
+
+//   for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//     frame_free(temp_file_name + i);
+//   }  
+
+//   return result; 
+// }
+
+static bool sys_remove(const char *file_name) {
+    if (file_name == NULL) {
+        return false;
+    }
+
+    // Allocate a single pinned page
+    void *temp_file_name = frame_allocate_pinned();
+    if (temp_file_name == NULL) {
+        return false;
+    }
+
+    // Copy the file name to the pinned page
+    size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);
+
+    // Check if the entire file name was copied
+    if (bytes_copied != strlen(file_name)) {
+        frame_free(temp_file_name);
+        return false;
+    }
+
+    // Remove the file
+    bool result = filesys_remove(temp_file_name);
+
+    // Free the pinned page
+    frame_free(temp_file_name);
+
+    return result;
 }
 
 static int sys_filesize(int fd)
@@ -374,16 +551,81 @@ static void sys_close(int fd){
   }
 }
 
-static int sys_open(const char *file_name){
-  struct thread* cur = thread_current();
-  if (file_name == NULL){
-    return -1;
-  }
-  struct file *file = filesys_open(file_name);
-  if (file == NULL){
-    return -1;
-  }
-  return fd_table_insert(cur, file);  
+// static int sys_open(const char *file_name){
+ 
+//   struct thread* cur = thread_current();
+  
+//   if (file_name == NULL) {
+//     return false;
+//   }
+
+//   int num_pages = strlen(file_name) / PGSIZE + 1;
+
+
+//   void *temp_file_name = frame_allocate_multiple_pinned(num_pages);
+
+//   ASSERT(temp_file_name);
+
+//   // we copy file_name into a buffer to trigger a page fault first, outside of 
+//   // the filesys call. 
+
+//   size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);  
+
+//   if (bytes_copied != strlen(file_name))
+//   {
+//     for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//       frame_free(temp_file_name + i);
+//     }  
+
+//     return false; 
+//   }
+
+//   struct file *file = filesys_open(temp_file_name);
+
+//     for (size_t i = 0; i < num_pages*PGSIZE; i += PGSIZE) {
+//     frame_free(temp_file_name + i);
+//   }
+  
+
+//   if (file == NULL){
+
+//     return -1;
+//   } 
+//   return fd_table_insert(cur, file);  
+// }
+
+static int sys_open(const char *file_name) {
+    if (file_name == NULL) {
+        return -1;
+    }
+
+    // Allocate a single pinned page
+    void *temp_file_name = frame_allocate_pinned();
+    if (temp_file_name == NULL) {
+        return -1;
+    }
+
+    // Copy the file name to the pinned page
+    size_t bytes_copied = strlcpy(temp_file_name, file_name, strlen(file_name) + 1);
+
+    // Check if the entire file name was copied
+    if (bytes_copied != strlen(file_name)) {
+        frame_free(temp_file_name);
+        return -1;
+    }
+
+    // Open the file
+    struct file *file = filesys_open(temp_file_name);
+
+    // Free the pinned page
+    frame_free(temp_file_name);
+
+    if (file == NULL) {
+        return -1;
+    }
+
+    // Insert the file into the file descriptor table
+    return fd_table_insert(thread_current(), file);
 }
 
 /* 
@@ -469,7 +711,7 @@ static bool validate_mmap_input(int fd, void *addr) {
     }
 
     return true;
-}
+} 
 
 mapid_t sys_mmap(int fd, void *addr) {   
     struct thread *cur = thread_current();

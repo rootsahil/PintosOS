@@ -15,7 +15,7 @@ static struct list_elem *clock_hand;
 static struct lock frame_table_lock;
 static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
 //static void *frame_evict(void);
-static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner);
+static struct frame_entry *frame_insert(void *frame, void *page, struct thread *owner, bool pinned);
 static struct frame_entry *select_victim_frame(void);
 
 // static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED);
@@ -40,8 +40,40 @@ void frame_table_init(void) {
     lock_init(&frame_table_lock);
     clock_hand = NULL;
 }
+
+// Allocates 'num_pages' contiguous pinned frames. 
+void *frame_allocate_multiple_pinned(int num_pages) {
+    // Allocate contiguous pages
+    void *firstkpage = palloc_get_multiple(PAL_USER | PAL_ZERO, num_pages);
+    while (firstkpage == NULL) {
+        frame_evict();
+        firstkpage = palloc_get_multiple(PAL_USER | PAL_ZERO, num_pages);
+        ASSERT (firstkpage); 
+    }
+
+    // Pin each page and create a frame_entry for each page
+    for (int i = 0; i < num_pages; i++) {
+        void *kpage = firstkpage + i * PGSIZE;
+
+        struct frame_entry *fte = frame_insert(kpage, NULL, thread_current(), true);
+        
+        if (fte == NULL) {
+            // Free the allocated pages if frame_entry creation fails
+            for (size_t c = 0; c < i; c++)
+            {
+                frame_free(firstkpage + c * PGSIZE);
+            }
+            
+            return NULL;
+        }
+     
+    }
+
+    return firstkpage;
+}
+
 void *frame_allocate_pinned() {
-    void *kpage = frame_allocate(NULL, NULL);
+    void *kpage = frame_allocate(NULL, thread_current());
     struct frame_entry *fte = frame_lookup(kpage);
     fte->is_pinned = true;
     return kpage;
@@ -60,14 +92,7 @@ void *frame_allocate(void *upage, struct thread *owner) {
         ASSERT (kpage);      
     }
 
-    struct frame_entry *fte = malloc(sizeof(struct frame_entry));
-    ASSERT (fte != NULL);
-
-    fte->kpage = kpage;
-    fte->owner = owner;
-    fte->upage = upage;
-    fte->is_pinned = false;
-    frame_insert(kpage, upage, owner);
+    frame_insert(kpage, upage, owner, false);
 
     return kpage;
 }
@@ -75,19 +100,27 @@ void *frame_allocate(void *upage, struct thread *owner) {
 // Free the frame and remove the entry from the frame table
 void frame_free(void *kpage) {
     struct frame_entry *fte = frame_lookup(kpage);
-    if (fte != NULL) {
-        lock_acquire(&frame_table_lock);
-        hash_delete(&frame_table, &fte->hash_elem);
-        list_remove(&fte->list_elem);
-        // printf("freeing frame:%x, and upage:%x\n", fte->kpage, fte->upage);
-        if (!fte->is_pinned){
-            pagedir_clear_page(fte->owner->pagedir, fte->upage);
-        }
-        palloc_free_page(fte->kpage);
-        free(fte);
-        lock_release(&frame_table_lock);
-
+    if (fte == NULL) {
+        printf("frame_free: frame_entry is NULL\n");
+        return;
     }
+
+    lock_acquire(&frame_table_lock);
+    hash_delete(&frame_table, &fte->hash_elem);
+    list_remove(&fte->list_elem);
+    if (!fte->is_pinned) {
+        if (fte->owner == NULL || fte->owner->pagedir == NULL) {
+            printf("frame_free: owner or pagedir is NULL\n");
+            palloc_free_page(fte->kpage);
+            free(fte);
+            lock_release(&frame_table_lock);
+            return;
+        }
+        pagedir_clear_page(fte->owner->pagedir, fte->upage);
+    }
+    palloc_free_page(fte->kpage);
+    free(fte);
+    lock_release(&frame_table_lock);
 }
 
 void destroy_frame_table(void) {
@@ -117,7 +150,7 @@ struct frame_entry *frame_lookup(void *kpage) {
     return res;
 }
  
-static struct frame_entry *frame_insert(void *kpage, void *upage, struct thread *owner) {
+static struct frame_entry *frame_insert(void *kpage, void *upage, struct thread *owner, bool pinned) {
     struct frame_entry *fte = malloc(sizeof(struct frame_entry));
     if (fte == NULL) {
         return NULL;
@@ -126,6 +159,7 @@ static struct frame_entry *frame_insert(void *kpage, void *upage, struct thread 
     fte->kpage = kpage;
     fte->upage = upage;
     fte->owner = owner;
+    fte->is_pinned = pinned;
 
     lock_acquire(&frame_table_lock);
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
