@@ -56,6 +56,7 @@ void *frame_allocate(void *upage, struct thread *owner) {
         // Evict frame using clock algorithm
         // we could just return the evicted frame from frame evict
         // instead of just calling palloc_get_page again
+
         frame_evict();
         kpage = palloc_get_page(PAL_USER | PAL_ZERO);  
         ASSERT (kpage);      
@@ -71,17 +72,25 @@ void *frame_allocate(void *upage, struct thread *owner) {
     list_init(&fte->owner_list);
     lock_acquire(&frame_table_lock);
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
+
     list_push_back(&recency_list, &fte->list_elem);
+
     lock_release(&frame_table_lock);
+   
 
     return kpage;
 }
 
 // Free the frame and remove the entry from the frame table
 void frame_free(void *kpage) {
+
     struct frame_entry *fte = frame_lookup(kpage);
-    if (fte != NULL) {
-        lock_acquire(&frame_table_lock);
+    lock_acquire(&frame_table_lock);
+    if (fte == NULL){
+        lock_release(&frame_table_lock);
+        return;
+    }
+    else {
         hash_delete(&frame_table, &fte->hash_elem);
         list_remove(&fte->list_elem);
         // printf("freeing frame:%x, and upage:%x\n", fte->kpage, fte->upage);
@@ -91,6 +100,7 @@ void frame_free(void *kpage) {
         palloc_free_page(fte->kpage);
         free(fte);
         lock_release(&frame_table_lock);
+        return;
 
     }
 }
@@ -129,8 +139,10 @@ struct frame_entry *select_victim_frame(void) {
     
     if (list_empty(&recency_list)) {
         lock_release(&frame_table_lock);
+        
         return NULL;
     }
+
 
     // Initialize clock_hand if needed
     if (clock_hand == NULL || clock_hand == list_end(&recency_list)) {
@@ -166,14 +178,22 @@ struct frame_entry *select_victim_frame(void) {
 //static 
 void *frame_evict(void) {
     struct frame_entry *victim = select_victim_frame();
-////
+
+    for (struct list_elem *current = list_begin(&victim->owner_list); current != list_end(&victim->owner_list); current = list_next(current)){
+        struct owner_entry *current_entry = list_entry(current, struct owner_entry, list_elem);
+        pagedir_clear_page(current_entry->owner->pagedir, current_entry->upage);
+    }
+
+    lock_acquire(&frame_table_lock);
+
     struct spte *spte = spt_lookup(victim->owner, victim->upage);
     /* If no SPTE, the we create swap slot for it
         This corresponds to a stack page*/
     if (spte == NULL) {
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->kpage));
         spt_insert(victim->owner, spte);
-        // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
+        
+        // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte)); 
     } 
     else {
         if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
@@ -192,6 +212,7 @@ void *frame_evict(void) {
             fm_table_remove(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
         }
     }
+    lock_release(&frame_table_lock);
     frame_free(victim->kpage);
 
 }
