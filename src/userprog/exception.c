@@ -31,6 +31,8 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
     swap_in(frame, SPTE_SWAP(entry));
     // Must have been dirty. Set dirty bit
+    pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
+
     // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
 
 }
@@ -229,13 +231,12 @@ page_fault (struct intr_frame *f)
   struct thread *cur = thread_current();
   void *esp = user ? f->esp : cur->saved_user_esp; 
 
-  //(f->error_code & PF_W && !spte->writable)
 
   //checking if the fault is valid
   // TODO: The check for !not_present is failing
 
   if (!is_user_vaddr(fault_addr) || fault_addr == NULL) {
-      sys_exit(-1);
+    sys_exit(-1);
   }
 
   // Locate page that faulted in SPT.
@@ -254,13 +255,11 @@ page_fault (struct intr_frame *f)
 
     ASSERT (loading_function != NULL);
 
-    
-    void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
-    if (spte->upage == 0xbffff000){
-      // printf("faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+    if (!spte->writable && write){
+      sys_exit(-1);
     }
+    void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
 
-    
     /* Check if the page upage has already been installed*/
     if (kpage == NULL){
       struct fme *fme = NULL;
@@ -272,22 +271,21 @@ page_fault (struct intr_frame *f)
         // Don't need to load.  Just map the frame.
         kpage = fme->frame_addr;
         struct owner_entry *owner_entry = malloc(sizeof(struct owner_entry));
-        // printf("found, owner: %x, upage: %x\n", cur, spte->upage);
+        printf("found fme, owner: %x, upage: %x\n", cur, spte->upage);
         owner_entry->owner = cur;
         owner_entry->upage = spte->upage;
         struct frame_entry *frame_entry = frame_lookup(kpage);
         ASSERT(frame_entry);
         list_push_back(&frame_entry->owner_list, &owner_entry->list_elem);
-        pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable);
+        ASSERT (pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable));
 
       } else {
       /* Get a new page of memory. */
         kpage = frame_allocate (spte->upage, cur);
-        // printf("Allocating: faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+        // printf("Allocating new frame for faultaddr: %x, kpage: %x, writable: %i\n", spte->upage,kpage, spte->writable);
         ASSERT(kpage);
+        ASSERT (pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable));
         loading_function(spte, kpage);
-        pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable);
-        pagedir_set_dirty(cur->pagedir, spte->upage, true);
 
       }
     } 
@@ -300,7 +298,6 @@ page_fault (struct intr_frame *f)
     if ((PHYS_BASE - pg_round_down(fault_addr)) > MAX_STACK_SIZE) {
       sys_exit(-1);
     }
-
 
     void *frame = frame_allocate(pg_round_down(fault_addr), cur);
 

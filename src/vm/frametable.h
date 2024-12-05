@@ -29,7 +29,7 @@ void *frame_allocate_pinned();
 void destroy_frame_table(void);
 void frame_free(void *kpage);
 struct frame_entry *frame_lookup(void *kpage);
-void *frame_evict(void);
+void frame_evict(void);
 
 
 
