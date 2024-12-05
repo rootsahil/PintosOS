@@ -601,7 +601,6 @@ setup_stack (void **esp)
   bool success = false;
 
   kpage = frame_allocate(((uint8_t *) PHYS_BASE) - PGSIZE, thread_current());
-  printf("Creating stack frame: %x\n", kpage);
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);

@@ -31,7 +31,6 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
    /* I/O Operation */
     swap_in(frame, SPTE_SWAP(entry));
     // Must have been dirty. Set dirty bit
-    pagedir_set_dirty(thread_current()->pagedir, entry->upage, true);
     // printf("Swapping in %x, slot:%i, upage: %x\n", frame, SPTE_SWAP(entry), entry->upage);
 
 }
@@ -66,7 +65,7 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
   // If read only segment of the file, keep track in the fm-table for sharing
   if (!entry->writable){
       fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset), frame);
-      printf("create, owner: %x, upage: %x, kpage: %x\n", thread_current(), entry->upage, frame);
+      // printf("create, owner: %x, upage: %x, kpage: %x\n", thread_current(), entry->upage, frame);
 
   }
 
@@ -258,13 +257,13 @@ page_fault (struct intr_frame *f)
     
     void *kpage = pagedir_get_page(cur->pagedir, spte->upage);
     if (spte->upage == 0xbffff000){
-      printf("faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+      // printf("faultaddr: %x, kpage: %x\n", spte->upage,kpage);
     }
 
     
     /* Check if the page upage has already been installed*/
     if (kpage == NULL){
-      struct fme *fme;
+      struct fme *fme = NULL;
       if (spte->type == PAGE_FILE){
         fme = fm_table_lookup(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
       }
@@ -273,25 +272,24 @@ page_fault (struct intr_frame *f)
         // Don't need to load.  Just map the frame.
         kpage = fme->frame_addr;
         struct owner_entry *owner_entry = malloc(sizeof(struct owner_entry));
-        printf("found, owner: %x, upage: %x\n", cur, spte->upage);
+        // printf("found, owner: %x, upage: %x\n", cur, spte->upage);
         owner_entry->owner = cur;
         owner_entry->upage = spte->upage;
         struct frame_entry *frame_entry = frame_lookup(kpage);
         ASSERT(frame_entry);
         list_push_back(&frame_entry->owner_list, &owner_entry->list_elem);
+        pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable);
+
       } else {
       /* Get a new page of memory. */
         kpage = frame_allocate (spte->upage, cur);
-        printf("Allocating: faultaddr: %x, kpage: %x\n", spte->upage,kpage);
+        // printf("Allocating: faultaddr: %x, kpage: %x\n", spte->upage,kpage);
         ASSERT(kpage);
         loading_function(spte, kpage);
+        pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable);
+        pagedir_set_dirty(cur->pagedir, spte->upage, true);
 
       }
-      /* Add the page to the process's address space. */
-      if (!install_page (spte->upage, kpage, spte->writable)) 
-      {
-        sys_exit(-1);
-      }     
     } 
   } 
 
