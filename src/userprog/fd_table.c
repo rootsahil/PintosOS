@@ -70,7 +70,7 @@ void fd_table_delete(struct thread *t, int fd) {
 
     if (e != NULL) {
         struct fd_entry *entry = hash_entry(e, struct fd_entry, hash_elem);
-        file_close(entry->file);   // Close the file
+        // file_close(entry->file);   // Close the file
         free(entry);   // Free the memory associated with the entry
     }
 
@@ -83,13 +83,13 @@ static void fd_entry_destructor(struct hash_elem *e, void *aux) {
 
 // Destroys the entire FD table for the given thread, freeing all entries
 void fd_table_destroy(struct thread *t) {
-    struct hash_iterator it;
-    hash_first(&it, &t->fd_table);
+    // struct hash_iterator it;
+    // hash_first(&it, &t->fd_table);
 
-    while (hash_next(&it)) {
-        struct fd_entry *entry = hash_entry(hash_cur(&it), struct fd_entry, hash_elem);
-        file_close(entry->file);  // Close each open file
-    }
+    // while (hash_next(&it)) {
+    //     struct fd_entry *entry = hash_entry(hash_cur(&it), struct fd_entry, hash_elem);
+    //     file_close(entry->file);  // Close each open file
+    // }
 
     hash_destroy(&t->fd_table, fd_entry_destructor);  // Clear the hash table itself
 }
