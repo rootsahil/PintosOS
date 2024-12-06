@@ -5,16 +5,15 @@
 #include "threads/malloc.h"
 #include "vm/filemap.h"
 
-// /* Global FM Table instance. */
-// struct fm_table fm_table;
 
-
+/* fm hash function */
 static unsigned
 fme_hash(const struct hash_elem *e, void *aux UNUSED) {
     const struct fme *entry = hash_entry(e, struct fme, hash_elem);
     return file_hash(entry->file) ^ entry->offset;
 }
 
+/* fm comparison function */
 static bool
 fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
     const struct fme *entry_a = hash_entry(a, struct fme, hash_elem);
@@ -22,16 +21,14 @@ fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
     return file_hash(entry_a->file) ^ entry_a->offset < file_hash(entry_b->file) ^ entry_b->offset;
 }
 
-
-void
-fm_table_init(void) {
+/* initialise fm table */
+void fm_table_init(void) {
     hash_init(&fm_table.table, fme_hash, fme_less, NULL);
     lock_init(&fm_table.lock);
 }
 
-
-struct fme *
-fm_table_lookup(struct file *file, off_t offset) {
+/* returns fm entry, given file and offset */
+struct fme *fm_table_lookup(struct file *file, off_t offset) {
     struct fme temp;
     struct hash_elem *e;
     temp.file = file;
@@ -43,7 +40,7 @@ fm_table_lookup(struct file *file, off_t offset) {
     return e ? hash_entry(e, struct fme, hash_elem) : NULL;
 }
 
-
+/* creates an FME and inserts it into the fm table, returns the entry */
 struct fme *fm_table_insert(struct file *file, off_t offset, void *frame){
     struct fme *entry = malloc(sizeof(struct fme));
     ASSERT (entry);
@@ -59,9 +56,8 @@ struct fme *fm_table_insert(struct file *file, off_t offset, void *frame){
     return entry;
 }
 
-/* Removes an FME from the FM Table. */
-void
-fm_table_remove(struct file *file, off_t offset) {
+/* removes an FME from the fm table, given file and offset */
+void fm_table_remove(struct file *file, off_t offset) {
     struct fme *entry = fm_table_lookup(file, offset);
     if (entry == NULL) {
         return;
@@ -75,8 +71,7 @@ fm_table_remove(struct file *file, off_t offset) {
 }
 
 /* Increments the reference count of an FME. */
-void
-fm_table_increment_ref(struct fme *entry) {
+void fm_table_increment_ref(struct fme *entry) {
     ASSERT(entry != NULL);
     lock_acquire(&fm_table.lock);
     entry->ref_count++;
@@ -84,8 +79,7 @@ fm_table_increment_ref(struct fme *entry) {
 }
 
 /* Decrements the reference count of an FME. */
-void
-fm_table_decrement_ref(struct fme *entry) {
+void fm_table_decrement_ref(struct fme *entry) {
     ASSERT(entry != NULL);
     lock_acquire(&fm_table.lock);
     entry->ref_count--;

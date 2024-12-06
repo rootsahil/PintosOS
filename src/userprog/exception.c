@@ -66,7 +66,7 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
 
   // If read only segment of the file, keep track in the fm-table for sharing
   if (!entry->writable){
-      fm_table_insert(SPTE_FILE(entry, file), SPTE_FILE(entry, offset), frame);
+      fm_table_insert(file_reopen(SPTE_FILE(entry, file)), SPTE_FILE(entry, offset), frame);
       // printf("create, owner: %x, upage: %x, kpage: %x\n", thread_current(), entry->upage, frame);
 
   }
@@ -220,8 +220,6 @@ page_fault (struct intr_frame *f)
   /* Count page faults. */
   page_fault_cnt++;
 
-  
-
 
   /* Determine cause. */
   not_present = (f->error_code & PF_P) == 0;
@@ -233,7 +231,6 @@ page_fault (struct intr_frame *f)
 
 
   //checking if the fault is valid
-  // TODO: The check for !not_present is failing
 
   if (!is_user_vaddr(fault_addr) || fault_addr == NULL) {
     sys_exit(-1);
@@ -279,7 +276,8 @@ page_fault (struct intr_frame *f)
         list_push_back(&frame_entry->owner_list, &owner_entry->list_elem);
         ASSERT (pagedir_set_page(cur->pagedir, spte->upage, kpage, spte->writable));
 
-      } else {
+      } 
+      else {
       /* Get a new page of memory. */
         kpage = frame_allocate (spte->upage, cur);
         // printf("Allocating new frame for faultaddr: %x, kpage: %x, writable: %i\n", spte->upage,kpage, spte->writable);
@@ -289,6 +287,7 @@ page_fault (struct intr_frame *f)
 
       }
     } 
+    spte->state = IS_IN_MEMORY;
   } 
 
   else if (fault_addr < PHYS_BASE && (fault_addr >= esp || fault_addr == esp - 32 || fault_addr == esp - 4)){

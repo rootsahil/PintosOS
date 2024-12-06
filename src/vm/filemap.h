@@ -23,11 +23,11 @@ struct fm_table {
 };
 
 
-void fm_table_init(void);
-struct fme *fm_table_lookup(struct file *file, off_t offset);
-struct fme *fm_table_insert(struct file *file, off_t offset, void *frame);
-void fm_table_remove(struct file *file, off_t offset);
-void fm_table_increment_ref(struct fme *entry);
-void fm_table_decrement_ref(struct fme *entry);
+void fm_table_init(void);                                                  // initialises fm table and its lock
+struct fme *fm_table_lookup(struct file *file, off_t offset);              //returns rm entry, given file and offset
+struct fme *fm_table_insert(struct file *file, off_t offset, void *frame); //creates and inserts an FME into fm table, returns entry
+void fm_table_remove(struct file *file, off_t offset);                     //remove FME from fm table,given file and offset 
+void fm_table_increment_ref(struct fme *entry);                            //increments reference count of an fme
+void fm_table_decrement_ref(struct fme *entry);                            //decrements reference count of an fme
 
 #endif /* VM_FM_TABLE_H */
