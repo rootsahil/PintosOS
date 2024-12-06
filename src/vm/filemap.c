@@ -88,7 +88,6 @@ struct fme *fm_table_insert(struct file *file, off_t offset, void *frame){
     struct fme *fme = malloc(sizeof(struct fme));
     fme->offset = offset;
     fme->frame_addr = frame;
-    fme->ref_count = 1;
     fme->file = file;
     
     struct hash_elem *e = hash_insert(&file_entry->offset_table, &fme->hash_elem);
@@ -112,23 +111,3 @@ void fm_table_remove(struct file *file, off_t offset) {
     free(entry);
 }
 
-/* Increments the reference count of an FME. */
-void fm_table_increment_ref(struct fme *entry) {
-    ASSERT(entry != NULL);
-    lock_acquire(&fm_table.lock);
-    entry->ref_count++;
-    lock_release(&fm_table.lock);
-}
-
-/* Decrements the reference count of an FME. */
-void fm_table_decrement_ref(struct fme *entry) {
-    ASSERT(entry != NULL);
-    lock_acquire(&fm_table.lock);
-    entry->ref_count--;
-    if (entry->ref_count == 0) {
-        hash_delete(&fm_table.table, &entry->hash_elem);
-        frame_free(entry->frame_addr);
-        free(entry);
-    }
-    lock_release(&fm_table.lock);
-}
