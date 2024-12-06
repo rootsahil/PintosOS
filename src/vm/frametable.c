@@ -9,7 +9,7 @@
 #include "lib/kernel/bitmap.h"
 #include "vm/filemap.h"
 
-
+#define MAX_ITERATIONS 5
 static struct hash frame_table;                                             // frame table instance
 static struct hash_iterator clock_hand;                                        // clock hand used for victim frame selection
 static struct lock frame_table_lock;                                        // lock over the frame table
@@ -126,13 +126,13 @@ static struct frame_entry *select_victim_frame(void) {
     if (hash_empty(&frame_table)) {
         return NULL;
     }
-
-
-    while (true) {
+    int iterations = 0;
+    while (true && iterations < MAX_ITERATIONS) {
         
          // Initialize clock_hand if needed
         if (!hash_cur(&clock_hand) || !hash_next(&clock_hand)) {
             hash_first(&clock_hand, &frame_table); 
+            iterations++;
         }
         
         struct frame_entry *fte = hash_entry(hash_cur(&clock_hand), struct frame_entry, hash_elem);     
@@ -183,7 +183,9 @@ void frame_evict(void) {
     /* If no SPTE, the we create swap slot for it
         This corresponds to a stack page*/
     if (spte == NULL) {
+        lock_release(&frame_table_lock);
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->kpage));
+        lock_acquire(&frame_table_lock);
         spt_insert(victim->owner, spte);
         spte->state = IS_IN_SWAP;
 
@@ -193,15 +195,26 @@ void frame_evict(void) {
         if (pagedir_is_dirty(victim->owner->pagedir, victim->upage)) {
             if (spte->is_data_segment){
                 spte->type = PAGE_SWAP;
+                lock_release(&frame_table_lock);
                 SPTE_SWAP(spte) = swap_out(victim->kpage);
+                lock_acquire(&frame_table_lock);
+
                 spte->state = IS_IN_SWAP;
                 // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte));
             }
             else if (spte->type == PAGE_FILE) {
+                lock_acquire(&file_lock);
+                lock_release(&frame_table_lock);
                 file_write_at(SPTE_FILE(spte, file), victim->upage, SPTE_FILE(spte, read_bytes), SPTE_FILE(spte, offset));
+                lock_release(&file_lock);
+                lock_acquire(&frame_table_lock);
+
                 spte->state = IS_NOT_LOADED;
             } else if (spte->type == PAGE_SWAP){
+                lock_release(&frame_table_lock);
                 SPTE_SWAP(spte) = swap_out(victim->kpage);
+                lock_acquire(&frame_table_lock);
+
                 spte->state = IS_IN_SWAP;
 
             }

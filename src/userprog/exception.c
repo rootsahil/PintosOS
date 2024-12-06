@@ -38,10 +38,6 @@ page_load_func page_load_swap(struct spte *entry, void *frame) {
 
 }
 
-page_load_func page_load_zero(struct spte *entry, void *frame) {
-    memset(frame, 0, PGSIZE);
-}
-
 /* 
   We get a page fault for a page corresponding to some file segment. 
   This is a single page fault.
