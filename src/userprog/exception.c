@@ -14,6 +14,7 @@
 #include "process.h"
 #include "vm/filemap.h"
 
+
 #define MAX_STACK_SIZE (8 * (1 << 20)) // 8MB   
 #define PAGE_SIZE (4 * (1 << 10)) // 4kB
 
@@ -48,6 +49,7 @@ page_load_func page_load_zero(struct spte *entry, void *frame) {
 */
 page_load_func page_load_file(struct spte *entry, void *frame) {
     // Read bytes starting from offset OFS in the file
+  lock_acquire(&file_lock);
   file_seek (SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
  
     
@@ -70,6 +72,8 @@ page_load_func page_load_file(struct spte *entry, void *frame) {
       // printf("create, owner: %x, upage: %x, kpage: %x\n", thread_current(), entry->upage, frame);
 
   }
+  lock_release(&file_lock);
+
 
 
 }

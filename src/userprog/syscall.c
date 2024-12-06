@@ -10,7 +10,6 @@
 #define MAX_CONSOLE_WRITE_SIZE 512 
 #define FIRST_FD 2
 #define INITIAL_FD_SIZE 2
-static struct lock file_lock;
 
 static void sys_halt(void);
 static pid_t sys_exec(const char *cmd_line);
@@ -84,9 +83,7 @@ syscall_handler (struct intr_frame *f)
       unsigned size = (unsigned) args[2]; 
       safe_access_page(args[1], size);
       const void *buffer = (const void *) args[1];
-      lock_acquire(&file_lock);
       f->eax = sys_write(fd, buffer, size);
-      lock_release(&file_lock);
       break;
     }
     case SYS_WAIT:{
@@ -112,9 +109,7 @@ syscall_handler (struct intr_frame *f)
       safe_access_string(args[0]);
       const char *file = (const char *) args[0];
       unsigned initial_size = (unsigned) args[1];
-      lock_acquire(&file_lock);
       f->eax = sys_create(file, initial_size);
-      lock_release(&file_lock);
     
       break;
     }
@@ -124,9 +119,7 @@ syscall_handler (struct intr_frame *f)
       safe_access_string(args[0]);
 
       const char *file = (const char *) args[0];
-      lock_acquire(&file_lock);
       f->eax = sys_remove(file);
-      lock_release(&file_lock);
       break;
     }
     case SYS_OPEN:{
@@ -134,9 +127,7 @@ syscall_handler (struct intr_frame *f)
       get_arguments(f, args, 1);
       safe_access_string(args[0]);
       const char *file = (const char *) args[0];
-      lock_acquire(&file_lock);
       f->eax = sys_open(file);
-      lock_release(&file_lock);
 
       break;
     }
@@ -155,9 +146,7 @@ syscall_handler (struct intr_frame *f)
       unsigned size = (unsigned) args[2];
       void *buffer = (void *) args[1];
       safe_access_page(args[1],size);
-      lock_acquire(&file_lock);
       f->eax = sys_read(fd, buffer, size);
-      lock_release(&file_lock);
       break;
     }
 
@@ -198,7 +187,6 @@ syscall_handler (struct intr_frame *f)
       get_arguments(f, args, 2);
       int fd = (int) args[0];
       void *addr = (void *) args[1];
-
       f->eax = sys_mmap(fd, addr);
       break;
     }
@@ -255,7 +243,9 @@ static int sys_write(int fd, const void *buffer, unsigned size){
       void *pinned_page = frame_allocate_pinned();
       off_t write_bytes = total_bytes_written + PGSIZE > size ? size - total_bytes_written : PGSIZE;
       memcpy(pinned_page, buffer + total_bytes_written, write_bytes);
+      lock_acquire(&file_lock);
       off_t bytes_read = file_write(file, pinned_page, write_bytes);
+      lock_release(&file_lock);
 
       total_bytes_written += bytes_read;
       frame_free(pinned_page);
@@ -289,8 +279,13 @@ static int sys_exec (const char *cmd_line){
 static bool sys_create(const char *file_name, unsigned int initial_size) {
   if (file_name == NULL) {
     return false;
-  }
-  return filesys_create(file_name, initial_size); 
+  }   
+  char *file_name_copy = frame_allocate_pinned();
+  strlcpy(file_name_copy, file_name, PGSIZE);
+  lock_acquire(&file_lock);
+  bool result = filesys_create(file_name_copy, initial_size); 
+  lock_release(&file_lock);
+  return result;
 }
 
 static bool sys_remove(const char *file_name) {
@@ -298,7 +293,12 @@ static bool sys_remove(const char *file_name) {
   if (file_name == NULL) {
     return false;
   }
-  return filesys_remove(file_name); 
+  char *file_name_copy = frame_allocate_pinned();
+  strlcpy(file_name_copy, file_name, PGSIZE);
+  lock_acquire(&file_lock);
+  bool result = filesys_remove(file_name_copy);
+  lock_release(&file_lock);
+  return result;
 }
 
 static int sys_filesize(int fd)
@@ -343,7 +343,9 @@ static int sys_read(int fd, void *buffer, unsigned size) {
   for (int i = 0; i < size; i += PGSIZE) {
     void *pinned_page = frame_allocate_pinned();
     off_t read_bytes = total_bytes_read + PGSIZE > size ? size - total_bytes_read : PGSIZE;
+    lock_acquire(&file_lock);
     off_t bytes_read = file_read(file, pinned_page, read_bytes);
+    lock_release(&file_lock);
 
     memcpy(buffer + total_bytes_read, pinned_page, bytes_read);
 
@@ -388,7 +390,12 @@ static int sys_open(const char *file_name){
   if (file_name == NULL){
     return -1;
   }
-  struct file *file = filesys_open(file_name);
+  char *file_name_copy = frame_allocate_pinned();
+  strlcpy(file_name_copy, file_name, PGSIZE);
+  lock_acquire(&file_lock);
+  // filesys_create(file_name_copy, 0);
+  struct file *file = filesys_open(file_name_copy);
+  lock_release(&file_lock);
   if (file == NULL){
     return -1;
   }
@@ -424,7 +431,9 @@ safe_access_string(char *pointer){
   while (true){
     if (pointer != NULL && 
       is_user_vaddr(pointer) && // Valid user address
-      pagedir_get_page(thread_current()->pagedir, pointer) != NULL) // Points to mapped virtual memory
+      (pagedir_get_page(thread_current()->pagedir, pointer) != NULL  // Points to mapped virtual memory
+      || spt_lookup(thread_current(), pg_round_down(pointer)))
+    )
       return;
     else{
       sys_exit(-1);

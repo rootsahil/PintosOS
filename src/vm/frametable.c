@@ -11,7 +11,6 @@
 
 
 static struct hash frame_table;                                             // frame table instance
-static struct list recency_list;                                            // List of frame entries ordered by recency
 static struct hash_iterator clock_hand;                                        // clock hand used for victim frame selection
 static struct lock frame_table_lock;                                        // lock over the frame table
 static struct frame_entry *select_victim_frame(void);                       // chooses which frame to be evicted
@@ -29,7 +28,6 @@ static bool frame_less_func(const struct hash_elem *a, const struct hash_elem *b
 }
 /* initialises the frame table, its lock, recency lst, and sets clock hand to NULL */
 void frame_table_init(void) {
-    list_init(&recency_list);
     hash_init(&frame_table, frame_hash_func, frame_less_func, NULL);
     lock_init(&frame_table_lock);
 }
@@ -43,6 +41,7 @@ void *frame_allocate_pinned() {
 }
 /* allocates a frame, and creates and inserts an entry into the frame table for it, returns the frame */
 void *frame_allocate(void *upage, struct thread *owner) {
+    lock_acquire(&frame_table_lock);
 
     // Obtain frame from user pool
     void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
@@ -63,9 +62,7 @@ void *frame_allocate(void *upage, struct thread *owner) {
     fte->is_pinned = false;
     list_init(&fte->owner_list);
     
-    lock_acquire(&frame_table_lock);
     struct hash_elem *result = hash_insert(&frame_table, &fte->hash_elem);
-    list_push_back(&recency_list, &fte->list_elem);
     lock_release(&frame_table_lock);
    
     return kpage;
@@ -75,23 +72,20 @@ void *frame_allocate(void *upage, struct thread *owner) {
 void frame_free(void *kpage) {
 
     struct frame_entry *fte = frame_lookup(kpage);
+    /* May be called from frame_evict */
     lock_acquire(&frame_table_lock);
-    if (fte == NULL){
-        lock_release(&frame_table_lock);
-        return;
-    }
-    else {
+
+    if (fte != NULL) {
         hash_delete(&frame_table, &fte->hash_elem);
-        list_remove(&fte->list_elem);
         if (!fte->is_pinned){
             pagedir_clear_page(fte->owner->pagedir, fte->upage);
         }
         palloc_free_page(fte->kpage);
         free(fte);
-        lock_release(&frame_table_lock);
-        return;
-
+    
     }
+    lock_release(&frame_table_lock);
+    
 }
 
 static void frame_table_destructor(struct hash_elem *e, void *aux UNUSED) { // destructor for frame_table_destroy
@@ -127,11 +121,9 @@ struct frame_entry *frame_lookup(void *kpage) {
 // chooses which frame to be evicted 
 static struct frame_entry *select_victim_frame(void) {
 
-    lock_acquire(&frame_table_lock);
     
     
     if (hash_empty(&frame_table)) {
-        lock_release(&frame_table_lock);        
         return NULL;
     }
 
@@ -170,21 +162,14 @@ static struct frame_entry *select_victim_frame(void) {
         } else {
             // Move clock hand before returning
             hash_next(&clock_hand);
-            lock_release(&frame_table_lock);
             return fte;
         }
     }
 }
 
-static struct frame_entry *get_oldest(void) {
-    struct list_elem *head =  list_begin(&recency_list);
-    struct frame_entry *head_entry = list_entry(head, struct frame_entry, list_elem);
-    return head_entry;
-}
-
 //evicts a frame 
 void frame_evict(void) {
-    
+    ASSERT (lock_held_by_current_thread(&frame_table_lock));
     struct frame_entry *victim = select_victim_frame();
 
     for (struct list_elem *current = list_begin(&victim->owner_list); current != list_end(&victim->owner_list); current = list_next(current)){
@@ -193,7 +178,6 @@ void frame_evict(void) {
         free(current_entry);
     }
 
-    lock_acquire(&frame_table_lock);
 
     struct spte *spte = spt_lookup(victim->owner, victim->upage);
     /* If no SPTE, the we create swap slot for it
@@ -203,7 +187,6 @@ void frame_evict(void) {
         spt_insert(victim->owner, spte);
         spte->state = IS_IN_SWAP;
 
-        
         // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte)); 
     } 
     else {
@@ -227,7 +210,11 @@ void frame_evict(void) {
             fm_table_remove(SPTE_FILE(spte, file), SPTE_FILE(spte, offset));
         }
     }
-    lock_release(&frame_table_lock);
-    frame_free(victim->kpage);
 
+    hash_delete(&frame_table, &victim->hash_elem);
+    if (!victim->is_pinned){
+        pagedir_clear_page(victim->owner->pagedir, victim->upage);
+    }
+    palloc_free_page(victim->kpage);
+    free(victim);
 }

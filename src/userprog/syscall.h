@@ -16,6 +16,7 @@
 #include "devices/input.h"
 #include "vm/frametable.h"
 
+struct lock file_lock;
 
 void safe_access_string(char *pointer);
 void safe_access_page(void *pointer, unsigned size);
