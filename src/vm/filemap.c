@@ -5,36 +5,58 @@
 #include "threads/malloc.h"
 #include "vm/filemap.h"
 
+static unsigned
+fme_hash(const struct hash_elem *e, void *aux UNUSED) {
+    const struct fme *entry = hash_entry(e, struct file_entry, hash_elem);
+    return hash_int(entry->offset);
+}
+
+static bool 
+fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
+    const struct fme *entry_a = hash_entry(a, struct file_entry, hash_elem);
+    const struct fme *entry_b = hash_entry(b, struct file_entry, hash_elem);
+    return entry_a->offset < entry_b->offset;
+}
 
 /* fm hash function */
 static unsigned
-fme_hash(const struct hash_elem *e, void *aux UNUSED) {
-    const struct fme *entry = hash_entry(e, struct fme, hash_elem);
-    return file_hash(entry->file) ^ entry->offset;
+file_hash_(const struct hash_elem *e, void *aux UNUSED) {
+    const struct file_entry *entry = hash_entry(e, struct file_entry, hash_elem);
+    return file_hash(entry->file);
 }
 
 /* fm comparison function */
 static bool
-fme_less(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
-    const struct fme *entry_a = hash_entry(a, struct fme, hash_elem);
-    const struct fme *entry_b = hash_entry(b, struct fme, hash_elem);
-    return file_hash(entry_a->file) ^ entry_a->offset < file_hash(entry_b->file) ^ entry_b->offset;
+file_less_(const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED) {
+    const struct file_entry *entry_a = hash_entry(a, struct file_entry, hash_elem);
+    const struct file_entry *entry_b = hash_entry(b, struct file_entry, hash_elem);
+    return entry_a->file < entry_b->file;
 }
 
 /* initialise fm table */
 void fm_table_init(void) {
-    hash_init(&fm_table.table, fme_hash, fme_less, NULL);
+    hash_init(&fm_table.table, file_hash_, file_less_, NULL);
     lock_init(&fm_table.lock);
 }
 
 /* returns fm entry, given file and offset */
 struct fme *fm_table_lookup(struct file *file, off_t offset) {
-    struct fme temp;
+    lock_acquire(&fm_table.lock);
+
+    // Look up file_entry
+    struct file_entry temp;
     struct hash_elem *e;
     temp.file = file;
-    temp.offset = offset;
-    lock_acquire(&fm_table.lock);
     e = hash_find(&fm_table.table, &temp.hash_elem);
+    if (e == NULL) {
+        lock_release(&fm_table.lock);
+        return NULL;
+    }
+    // Look up fme_entry
+    struct file_entry *file_entry = hash_entry(e, struct file_entry, hash_elem);
+    struct fme temp_fme;
+    temp_fme.offset = offset;
+    e = hash_find(&file_entry->offset_table, &temp_fme.hash_elem);
     lock_release(&fm_table.lock);
 
     return e ? hash_entry(e, struct fme, hash_elem) : NULL;
@@ -42,18 +64,38 @@ struct fme *fm_table_lookup(struct file *file, off_t offset) {
 
 /* creates an FME and inserts it into the fm table, returns the entry */
 struct fme *fm_table_insert(struct file *file, off_t offset, void *frame){
-    struct fme *entry = malloc(sizeof(struct fme));
-    ASSERT (entry);
-    entry->file = file;
-    entry->offset = offset;
-    entry->frame_addr = frame;
-    entry->ref_count = 1;
-
     lock_acquire(&fm_table.lock);
-    hash_insert(&fm_table.table, &entry->hash_elem);
+
+    struct file_entry *file_entry = malloc(sizeof(struct file_entry));
+    ASSERT (file_entry);
+    // Insert the file entry in to fm_table
+    file_entry->file = file;
+    file_entry->offset_table_is_initialised = false;
+    struct hash_elem *elem = hash_insert(&fm_table.table, &file_entry->hash_elem);
+    
+    /* Check if file_entry already exists */
+    if (elem != NULL){
+        free(file_entry);
+        file_entry = hash_entry(elem, struct file_entry, hash_elem);
+    }
+    // printf("inserting fme, file_entry:%x, file: %x, offset: %i\n", file_entry, file, offset);
+    if (!file_entry->offset_table_is_initialised) {
+        hash_init(&file_entry->offset_table, fme_hash, fme_less, NULL);
+        file_entry->offset_table_is_initialised = true;
+    }
+
+    // Insert the FME in to the offset table
+    struct fme *fme = malloc(sizeof(struct fme));
+    fme->offset = offset;
+    fme->frame_addr = frame;
+    fme->ref_count = 1;
+    fme->file = file;
+    
+    struct hash_elem *e = hash_insert(&file_entry->offset_table, &fme->hash_elem);
+
     lock_release(&fm_table.lock);
 
-    return entry;
+    return e ? hash_entry(e, struct fme, hash_elem) : NULL;
 }
 
 /* removes an FME from the fm table, given file and offset */

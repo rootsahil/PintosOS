@@ -190,6 +190,7 @@ void frame_evict(void) {
     for (struct list_elem *current = list_begin(&victim->owner_list); current != list_end(&victim->owner_list); current = list_next(current)){
         struct owner_entry *current_entry = list_entry(current, struct owner_entry, list_elem);
         pagedir_clear_page(current_entry->owner->pagedir, current_entry->upage);
+        free(current_entry);
     }
 
     lock_acquire(&frame_table_lock);
@@ -200,6 +201,8 @@ void frame_evict(void) {
     if (spte == NULL) {
         spte = spt_create_swap_entry(victim->upage, swap_out(victim->kpage));
         spt_insert(victim->owner, spte);
+        spte->state = IS_IN_SWAP;
+
         
         // printf("Swapping out frame: %x, upage: %x, swapslot: %i\n", victim->kpage, spte->upage, SPTE_SWAP(spte)); 
     } 

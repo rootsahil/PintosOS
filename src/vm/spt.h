@@ -27,6 +27,7 @@ struct spte {
     bool writable;                  // Whether page is writable
     struct hash_elem hash_elem;     // Hash table element
     bool is_data_segment;               // Whether page is part of a segment
+    bool is_shared;
     enum state state; 
     union {
         struct {

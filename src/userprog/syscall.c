@@ -249,8 +249,18 @@ static int sys_write(int fd, const void *buffer, unsigned size){
 
   struct file *file = fd_table_find(thread_current(), fd);
   if (file){
-    off_t bytes_written = file_write(file, buffer, size);
-    return bytes_written;  
+    off_t total_bytes_written = 0;
+  
+    for (int i = 0; i < size; i += PGSIZE) {
+      void *pinned_page = frame_allocate_pinned();
+      off_t write_bytes = total_bytes_written + PGSIZE > size ? size - total_bytes_written : PGSIZE;
+      memcpy(pinned_page, buffer + total_bytes_written, write_bytes);
+      off_t bytes_read = file_write(file, pinned_page, write_bytes);
+
+      total_bytes_written += bytes_read;
+      frame_free(pinned_page);
+    }
+    return total_bytes_written;
   }
 
   return -1;

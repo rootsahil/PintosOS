@@ -58,8 +58,13 @@ void spt_destroy(struct thread *t) {
 /* destructor for spt_destroy */
 static void spte_destructor(struct hash_elem *e, void *aux UNUSED) {
     struct spte *entry = hash_entry(e, struct spte, hash_elem);
+/* Is a shared read-only executable page*/
+    if (entry->is_shared){
+        fm_table_remove(SPTE_FILE(entry, file), SPTE_FILE(entry, offset));
+    }
+    
     /* If its swap page*/
-    if (entry->type == PAGE_SWAP){
+    if (entry->type == PAGE_SWAP && SPTE_SWAP(entry) != -1){
         swap_drop(SPTE_SWAP(entry));
     }
     /* If its loaded into a frame */
@@ -67,10 +72,7 @@ static void spte_destructor(struct hash_elem *e, void *aux UNUSED) {
         frame_free(pagedir_get_page(thread_current()->pagedir, entry->upage));
     }
 
-    /* Is a shared read-only executable page*/
-    // if (!entry->writable && entry->type == PAGE_FILE){
-    //     fm_table_remove(entry->upage);
-    // }
+
     ASSERT (entry);
     free(entry);
 }
@@ -88,6 +90,9 @@ struct spte *spt_create_file_entry(void *vaddr, struct file *file, off_t ofs,
     spte->type = PAGE_FILE;
     spte->writable = writable;
     spte->state = IS_NOT_LOADED;
+    spte->is_shared = false;
+    spte->is_data_segment = false;
+
     SPTE_FILE(spte, file)= file;
     SPTE_FILE(spte, offset) = ofs;
     SPTE_FILE(spte, read_bytes) = read_bytes;
@@ -104,6 +109,7 @@ struct spte *spt_create_swap_entry(void *vaddr, size_t swap_slot) {
     spte->writable = true;
     spte->state = IS_NOT_LOADED;
     spte->is_data_segment = false;
+    spte->is_shared = false;
     SPTE_SWAP(spte) = swap_slot;
     return spte;
 }

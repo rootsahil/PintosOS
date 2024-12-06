@@ -8,11 +8,18 @@
 /* Global FM Table instance. */
 struct fm_table fm_table;
 
-struct fme {
+struct fme{ 
     struct file *file;          // File backing this entry.
-    off_t offset;               // File offset for the mapping.
+    off_t offset;
     void *frame_addr;           // Physical frame address.
     int ref_count;              // Reference count for the frame.
+    struct hash_elem hash_elem;
+};
+struct file_entry {
+    struct file *file;          // File backing this entry.
+    struct hash offset_table;                // Hash table to store offset.
+    bool offset_table_is_initialised;
+    // struct lock offset_table_lock;           // Lock for synchronization.
     struct hash_elem hash_elem; // For hash table operations.
 };
 

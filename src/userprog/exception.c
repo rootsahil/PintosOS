@@ -299,7 +299,9 @@ page_fault (struct intr_frame *f)
     }
 
     void *frame = frame_allocate(pg_round_down(fault_addr), cur);
-
+    spte = spt_create_swap_entry(pg_round_down(fault_addr), -1);
+    spte->state = IS_IN_MEMORY;
+    spt_insert(cur, spte);
     if (frame == NULL) {
       sys_exit(-1);
     }
